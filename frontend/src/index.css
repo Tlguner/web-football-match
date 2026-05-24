@@ -1,0 +1,151 @@
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --color-brand-dark: #14532d;       /* Deep forest grass green background */
+  --color-brand-card: #ffffff;       /* Pure white gaming card panels */
+  --color-brand-border: #166534;     /* Crisp deep turf green borders */
+  --color-brand-primary: #22c55e;    /* Vibrant emerald green for primary buttons */
+  --color-brand-secondary: #e11d48;  /* High-energy rose red for guess buttons and competitor action */
+  --color-brand-accent: #f59e0b;     /* Warm trophy gold for champion stats and MMR */
+  --color-brand-light: #ffffff;      /* White text for absolute readability on the deep green background */
+  --color-brand-textMuted: #a7f3d0;  /* Soft mint green for description texts on dark green background */
+  
+  --font-sans: 'Outfit', sans-serif;
+  
+  --animate-pulse-slow: pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  --animate-fade-in: fadeIn 0.5s ease-out forwards;
+  --animate-scale-in: scaleIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  --animate-spin-slow: spin 8s linear infinite;
+
+  @keyframes fadeIn {
+    0% { opacity: 0; transform: translateY(10px); }
+    100% { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes scaleIn {
+    0% { opacity: 0; transform: scale(0.95); }
+    100% { opacity: 1; transform: scale(1); }
+  }
+}
+
+body {
+  @apply bg-brand-dark text-brand-light font-sans antialiased overflow-x-hidden min-h-screen selection:bg-brand-primary selection:text-white;
+  
+  /* Rich, smooth, solid deep forest turf gradient. Zero stripes to keep it fully eye-friendly! */
+  background-image: linear-gradient(135deg, #14532d 0%, #166534 50%, #15803d 100%);
+  background-attachment: fixed;
+}
+
+
+
+/* Hyper-Premium Light-Theme Glassmorphism Panel */
+.glass-panel {
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(22, 163, 74, 0.2);
+  box-shadow: 0 15px 45px 0 rgba(11, 37, 18, 0.35);
+  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+  color: #0f172a !important; /* Force highly readable dark slate text inside cards */
+}
+
+/* Ensure all text inside white panels defaults to highly readable dark slate */
+.glass-panel p, 
+.glass-panel h2, 
+.glass-panel h3, 
+.glass-panel span:not(.bg-brand-primary):not(.bg-brand-secondary):not(.text-brand-primary):not(.text-brand-secondary):not(.text-rose-400),
+.glass-panel label {
+  color: #0f172a !important;
+}
+
+.glass-panel .text-brand-textMuted,
+.glass-panel .text-brand-textMuted p,
+.glass-panel .text-brand-textMuted span {
+  color: #475569 !important; /* Muted grey for card descriptions */
+}
+
+.glass-panel:hover {
+  border-color: rgba(22, 163, 74, 0.4);
+  box-shadow: 0 15px 45px 0 rgba(11, 37, 18, 0.45);
+  transform: translateY(-2px);
+}
+
+.glass-card {
+  background: rgba(240, 253, 244, 0.85);
+  border: 1px solid rgba(22, 163, 74, 0.12);
+  color: #0f172a !important;
+}
+
+.glass-card p, .glass-card span {
+  color: #0f172a !important;
+}
+
+/* 🕹️ Tactile 3D Gaming Buttons */
+.btn-neon-primary {
+  @apply bg-emerald-500 text-white font-black uppercase tracking-wider cursor-pointer select-none;
+  border-bottom: 4px solid #047857; /* Dark emerald base shadow */
+  transition: all 0.1s ease;
+}
+
+.btn-neon-primary:hover:not(:disabled) {
+  @apply bg-emerald-600;
+  border-bottom-width: 4px;
+}
+
+.btn-neon-primary:active:not(:disabled) {
+  transform: translateY(3px);
+  border-bottom-width: 1px;
+}
+
+.btn-neon-secondary {
+  @apply bg-brand-secondary text-white font-black uppercase tracking-wider cursor-pointer select-none;
+  border-bottom: 4px solid #be123c; /* Koyu gül kırmızısı taban gölgesi */
+  transition: all 0.1s ease;
+}
+
+.btn-neon-secondary:hover:not(:disabled) {
+  @apply bg-rose-600;
+  border-bottom-width: 4px;
+}
+
+.btn-neon-secondary:active:not(:disabled) {
+  transform: translateY(3px);
+  border-bottom-width: 1px;
+}
+
+/* ⏰ Panic Mode Timer Shake Animation */
+.animate-shake {
+  animation: shake-action 0.4s infinite alternate ease-in-out;
+}
+
+@keyframes shake-action {
+  0% { transform: translate(1px, 1px) rotate(0deg); }
+  10% { transform: translate(-1px, -2px) rotate(-1deg); }
+  20% { transform: translate(-3px, 0px) rotate(1deg); }
+  30% { transform: translate(0px, 2px) rotate(0deg); }
+  40% { transform: translate(1px, -1px) rotate(1deg); }
+  50% { transform: translate(-1px, 2px) rotate(-1deg); }
+  60% { transform: translate(-3px, 1px) rotate(0deg); }
+  70% { transform: translate(2px, 1px) rotate(-1deg); }
+  80% { transform: translate(-1px, -1px) rotate(1deg); }
+  90% { transform: translate(2px, 2px) rotate(0deg); }
+  100% { transform: translate(1px, -2px) rotate(-1deg); }
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #14532d;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #166534;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #22c55e;
+}

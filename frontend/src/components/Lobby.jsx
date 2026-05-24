@@ -112,35 +112,12 @@ export default function Lobby({
       </div>
 
       <div className="flex flex-col gap-6">
-        {/* Name Customization Section */}
+        {/* Name Customization Section (Simplified - Nickname change is done in Main Menu) */}
         <div className="flex flex-col gap-2">
-          <label className="text-xs uppercase tracking-wider font-semibold text-brand-textMuted">Your Identity</label>
-          {isEditingName ? (
-            <form onSubmit={handleNameSubmit} className="flex gap-2 animate-scale-in">
-              <input
-                type="text"
-                value={nameInput}
-                onChange={(e) => setNameInput(e.target.value)}
-                maxLength={20}
-                placeholder="Enter nickname..."
-                className="bg-brand-dark border border-brand-primary/50 text-white rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-primary/40 flex-1"
-                autoFocus
-              />
-              <button type="submit" className="bg-brand-primary hover:bg-brand-primary/95 text-white rounded-xl px-4 py-2.5 text-sm font-semibold transition-all shadow-[0_0_15px_rgba(99,102,241,0.3)]">
-                Save
-              </button>
-            </form>
-          ) : (
-            <div className="flex items-center justify-between bg-brand-dark/40 border border-brand-border/30 rounded-xl px-4 py-3">
-              <span className="font-bold text-brand-primary">{selfName}</span>
-              <button
-                onClick={() => setIsEditingName(true)}
-                className="flex items-center gap-1.5 text-xs text-brand-textMuted hover:text-white transition-colors"
-              >
-                <Edit3 className="w-3.5 h-3.5" /> Edit Name
-              </button>
-            </div>
-          )}
+          <label className="text-xs uppercase tracking-wider font-extrabold text-slate-500">Your Identity</label>
+          <div className="bg-slate-100 border border-brand-border/40 rounded-xl px-4 py-3 text-sm font-extrabold text-slate-900 shadow-inner">
+            {selfName}
+          </div>
         </div>
 
         {/* Locked State or Team Entry Section */}
@@ -154,7 +131,7 @@ export default function Lobby({
           </div>
         ) : (
           <div className="flex flex-col gap-3 relative" ref={autocompleteRef}>
-            <label className="text-xs uppercase tracking-wider font-semibold text-brand-textMuted">Submit a Football Team</label>
+            <label className="text-xs uppercase tracking-wider font-extrabold text-slate-500">Submit a Football Team</label>
             <div className="flex gap-2">
               <div className="relative flex-1">
                 <input
@@ -163,7 +140,7 @@ export default function Lobby({
                   onChange={handleTeamChange}
                   onKeyDown={handleKeyDown}
                   placeholder="e.g. Manchester United, Real Madrid, Inter Milan..."
-                  className="w-full bg-brand-dark border border-brand-border text-white rounded-xl pl-4 pr-10 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-brand-primary/40 focus:border-brand-primary transition-all placeholder:text-brand-border/60"
+                  className="w-full bg-slate-100 border border-brand-border/60 text-slate-900 rounded-xl pl-4 pr-10 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary transition-all placeholder:text-slate-400"
                 />
                 {teamInput && (
                   <Shield className="w-4 h-4 text-brand-border/80 absolute right-3.5 top-3.5" />
@@ -177,11 +154,11 @@ export default function Lobby({
                         key={team}
                         onClick={() => selectSuggestion(team)}
                         className={`px-4 py-2.5 text-sm cursor-pointer transition-colors flex items-center justify-between ${
-                          idx === activeSuggestionIndex ? 'bg-brand-primary/20 text-white font-semibold' : 'text-brand-light hover:bg-brand-dark/60'
+                          idx === activeSuggestionIndex ? 'bg-brand-primary text-white font-semibold shadow-sm' : 'text-slate-800 hover:bg-slate-100'
                         }`}
                       >
                         <span>{team}</span>
-                        <span className="text-[10px] opacity-40 bg-brand-dark px-1.5 py-0.5 rounded uppercase">Select</span>
+                        <span className="text-[9px] font-black bg-emerald-500 text-white px-2 py-0.5 rounded uppercase">Select</span>
                       </li>
                     ))}
                   </ul>
@@ -190,7 +167,7 @@ export default function Lobby({
               <button
                 onClick={handleTeamSubmit}
                 disabled={!teamInput.trim()}
-                className="bg-brand-primary hover:bg-brand-primary/95 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl px-5 py-3 text-sm font-semibold transition-all flex items-center gap-2 shadow-[0_4px_20px_rgba(99,102,241,0.25)] active:translate-y-[1px]"
+                className="btn-neon-primary disabled:opacity-50 disabled:cursor-not-allowed rounded-xl px-5 py-3 text-sm font-black uppercase flex items-center gap-2 active:translate-y-[1px] cursor-pointer"
               >
                 <Send className="w-4 h-4" /> Lock In
               </button>
@@ -208,7 +185,7 @@ export default function Lobby({
           {/* Progress bar */}
           <div className="w-full bg-brand-dark rounded-full h-2 overflow-hidden border border-brand-border/20">
             <div
-              className="bg-brand-primary h-full transition-all duration-500 ease-out shadow-[0_0_8px_#6366f1]"
+              className="bg-brand-primary h-full transition-all duration-500 ease-out shadow-[0_0_8px_#00ff87]"
               style={{ width: `${(pendingTeams.length / 2) * 100}%` }}
             />
           </div>
@@ -218,8 +195,8 @@ export default function Lobby({
               <p className="text-xs text-brand-textMuted text-center py-2 italic">No teams locked in yet. Be the first!</p>
             ) : (
               pendingTeams.map((name, i) => (
-                <div key={i} className="flex items-center gap-2 text-xs bg-brand-dark/50 border border-brand-border/20 px-3 py-2 rounded-lg text-emerald-400 font-medium">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <div key={i} className="flex items-center gap-2 text-xs bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-lg text-emerald-800 font-extrabold">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600" />
                   <span>{name} has locked in a team!</span>
                 </div>
               ))

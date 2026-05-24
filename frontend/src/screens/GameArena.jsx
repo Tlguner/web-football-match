@@ -38,10 +38,10 @@ export default function GameArena({
         
         <button
           onClick={onLeaveArena}
-          className="flex items-center gap-1.5 text-xs text-rose-400 hover:text-rose-300 font-bold border border-rose-500/20 bg-rose-500/5 hover:bg-rose-500/10 px-4 py-2.5 rounded-xl transition-all active:scale-98"
+          className="flex items-center gap-1.5 text-xs text-rose-400 hover:text-rose-300 font-black uppercase tracking-wider border border-rose-500/25 bg-rose-500/5 hover:bg-rose-500/10 px-4 py-2.5 rounded-xl transition-all active:scale-95 cursor-pointer"
         >
           <LogOut className="w-3.5 h-3.5" />
-          <span>Ana Menüye Dön</span>
+          <span>Exit Arena</span>
         </button>
       </div>
 

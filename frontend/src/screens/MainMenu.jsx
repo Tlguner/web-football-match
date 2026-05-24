@@ -91,9 +91,9 @@ export default function MainMenu({
           <div className="absolute top-0 right-0 w-36 h-36 bg-brand-secondary/5 rounded-full blur-3xl" />
           
           <h3 className="text-xs uppercase tracking-widest font-extrabold text-brand-textMuted flex items-center gap-1.5">
-            <Trophy className="w-3.5 h-3.5 text-brand-secondary" /> Statistics & Arena Rating
+            <Trophy className="w-3.5 h-3.5 text-brand-accent" /> Statistics & Arena Rating
           </h3>
-
+ 
           <div className="grid grid-cols-3 gap-4 mt-2">
             <div className="bg-brand-dark/40 border border-brand-border/40 p-3 rounded-xl text-center">
               <p className="text-[10px] text-brand-textMuted uppercase font-bold tracking-wider">Matches</p>
@@ -105,7 +105,7 @@ export default function MainMenu({
             </div>
             <div className="bg-brand-dark/40 border border-brand-border/40 p-3 rounded-xl text-center">
               <p className="text-[10px] text-brand-textMuted uppercase font-bold tracking-wider">MMR Rating</p>
-              <p className="text-xl font-black text-brand-secondary mt-1">1000</p>
+              <p className="text-xl font-black text-brand-accent mt-1">1000</p>
             </div>
           </div>
         </div>
@@ -115,11 +115,11 @@ export default function MainMenu({
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         
         {/* Quick Match Card (Main Action) */}
-        <div className="glass-panel p-8 rounded-3xl border border-brand-primary/30 flex flex-col items-center justify-between text-center gap-6 shadow-[0_0_30px_rgba(99,102,241,0.08)] group relative overflow-hidden min-h-[280px]">
+        <div className="glass-panel p-8 rounded-3xl border border-brand-primary/30 flex flex-col items-center justify-between text-center gap-6 shadow-[0_0_35px_rgba(0,255,135,0.08)] group relative overflow-hidden min-h-[280px]">
           <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-brand-primary to-brand-secondary opacity-80" />
           
-          <div className="p-4 bg-brand-primary/20 text-brand-primary rounded-full group-hover:scale-110 transition-transform">
-            <Play className="w-8 h-8 fill-brand-primary/10" />
+          <div className="p-4 bg-brand-primary/10 text-brand-primary rounded-full group-hover:scale-115 transition-transform duration-300 shadow-[0_0_20px_rgba(0,255,135,0.15)]">
+            <Play className="w-8 h-8 fill-brand-primary/20 text-brand-primary" />
           </div>
 
           <div className="flex flex-col gap-2">
@@ -132,16 +132,16 @@ export default function MainMenu({
           {isSearching ? (
             <button
               onClick={onCancelMatchmaking}
-              className="w-full bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 rounded-2xl py-3.5 text-xs font-black uppercase tracking-widest transition-all duration-300 flex items-center justify-center gap-2 relative z-30"
+              className="w-full bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 rounded-2xl py-3.5 text-xs font-black uppercase tracking-widest transition-all duration-300 flex items-center justify-center gap-2 relative z-30 cursor-pointer"
             >
               <Loader2 className="w-3.5 h-3.5 animate-spin" /> Matchmaking... (Cancel)
             </button>
           ) : (
             <button
               onClick={onStartMatchmaking}
-              className="w-full bg-brand-primary hover:bg-brand-primary/95 text-white rounded-2xl py-3.5 text-xs font-black uppercase tracking-widest transition-all duration-300 shadow-[0_4px_20px_rgba(99,102,241,0.25)] active:translate-y-[1px] relative z-30 flex items-center justify-center gap-1.5"
+              className="w-full btn-neon-primary rounded-2xl py-3.5 text-xs font-black uppercase tracking-widest transition-all duration-300 shadow-[0_4px_20px_rgba(0,255,135,0.25)] active:translate-y-[1px] relative z-30 flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <Sparkles className="w-3.5 h-3.5 text-amber-300" /> Play Now!
+              <Sparkles className="w-3.5 h-3.5 text-brand-accent fill-brand-accent animate-pulse" /> Play Now!
             </button>
           )}
         </div>
@@ -193,7 +193,7 @@ export default function MainMenu({
       {/* Online Players Counter & Quick News */}
       <div className="mt-8 flex justify-between items-center text-[10px] text-brand-textMuted uppercase font-bold tracking-widest px-1">
         <span>© 2026 CrossTeam Clash Beta</span>
-        <span className="flex items-center gap-1.5 text-brand-primary">
+        <span className="flex items-center gap-1.5 text-brand-textMuted">
           <RefreshCw className="w-3 h-3 animate-spin-slow" /> Active matchmaking server connected
         </span>
       </div>

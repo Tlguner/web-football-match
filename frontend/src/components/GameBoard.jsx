@@ -116,6 +116,8 @@ export default function GameBoard({
 
   const hasSuggestions = showSuggestions && suggestions.length > 0;
 
+  const isPanicMode = timerSeconds <= 10;
+
   return (
     <div className={`glass-panel p-8 rounded-3xl max-w-2xl w-full flex flex-col gap-8 shadow-2xl relative animate-scale-in transition-all duration-300 ease-out ${
       hasSuggestions ? "mb-32 lg:mb-12" : ""
@@ -134,13 +136,13 @@ export default function GameBoard({
             </span>
 
             <div className="flex flex-col sm:flex-row items-center gap-3 sm:gap-6 justify-center w-full mt-2">
-              <div className="bg-brand-card px-6 py-4 rounded-2xl border border-brand-border/60 text-lg sm:text-xl font-black text-brand-light flex-1 min-w-[150px] shadow-lg">
+              <div className="bg-slate-50 px-6 py-4 rounded-2xl border border-brand-border/60 text-lg sm:text-xl font-black text-slate-900 flex-1 min-w-[150px] shadow-sm">
                 {team1}
               </div>
               <span className="font-extrabold text-sm text-brand-secondary uppercase bg-brand-secondary/10 px-3 py-2 rounded-full border border-brand-secondary/20">
                 VS
               </span>
-              <div className="bg-brand-card px-6 py-4 rounded-2xl border border-brand-border/60 text-lg sm:text-xl font-black text-brand-light flex-1 min-w-[150px] shadow-lg">
+              <div className="bg-slate-50 px-6 py-4 rounded-2xl border border-brand-border/60 text-lg sm:text-xl font-black text-slate-900 flex-1 min-w-[150px] shadow-sm">
                 {team2}
               </div>
             </div>
@@ -166,7 +168,9 @@ export default function GameBoard({
           {/* Timer & Skip Round bar */}
           <div className="flex items-center justify-between border-t border-b border-brand-border/40 py-4">
             <div
-              className={`flex items-center gap-2 border px-4 py-2 rounded-2xl font-bold text-sm transition-all duration-300 ${getTimerStyles()}`}
+              className={`flex items-center gap-2 border px-4 py-2 rounded-2xl font-bold text-sm transition-all duration-300 ${getTimerStyles()} ${
+                timerSeconds <= 10 ? "animate-shake" : ""
+              }`}
             >
               <Timer className="w-4 h-4 animate-spin-slow" />
               <span>{timerSeconds}s Remaining</span>
@@ -199,7 +203,11 @@ export default function GameBoard({
                   onChange={handleGuessChange}
                   onKeyDown={handleKeyDown}
                   placeholder="Start typing a player's name (e.g. Lionel)..."
-                  className={`w-full bg-brand-dark border border-brand-border text-white rounded-xl pl-4 pr-10 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-brand-primary/40 focus:border-brand-primary transition-all placeholder:text-brand-border/60`}
+                  className={`w-full bg-slate-100 border text-slate-900 rounded-xl pl-4 pr-10 py-3 text-sm focus:outline-none focus:ring-2 transition-all placeholder:text-slate-400 ${
+                    isPanicMode 
+                      ? "border-rose-500 ring-2 ring-rose-500/30 shadow-[0_0_15px_rgba(244,63,94,0.15)] animate-shake" 
+                      : "border-brand-border/60 focus:ring-brand-primary/30 focus:border-brand-primary"
+                  }`}
                 />
                 <HelpCircle className="w-4 h-4 text-brand-border/80 absolute right-3.5 top-3.5" />
 
@@ -212,12 +220,12 @@ export default function GameBoard({
                         onClick={() => selectSuggestion(player)}
                         className={`px-4 py-2.5 text-sm cursor-pointer transition-colors flex items-center justify-between ${
                           idx === activeSuggestionIndex
-                            ? "bg-brand-secondary/20 text-white font-semibold"
-                            : "text-brand-light hover:bg-brand-dark/60"
+                            ? "bg-brand-secondary text-white font-semibold shadow-sm"
+                            : "text-slate-800 hover:bg-slate-100"
                         }`}
                       >
                         <span>{player}</span>
-                        <span className="text-[10px] opacity-40 bg-brand-dark px-1.5 py-0.5 rounded uppercase">
+                        <span className="text-[9px] font-black bg-emerald-500 text-white px-2 py-0.5 rounded uppercase">
                           Guess
                         </span>
                       </li>
@@ -228,7 +236,7 @@ export default function GameBoard({
               <button
                 onClick={handleGuessSubmit}
                 disabled={!guessInput.trim()}
-                className="bg-brand-secondary hover:bg-brand-secondary/95 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl px-5 py-3 text-sm font-semibold transition-all flex items-center gap-2 shadow-[0_4px_20px_rgba(244,63,94,0.25)] active:translate-y-[1px]"
+                className="btn-neon-secondary disabled:opacity-50 disabled:cursor-not-allowed rounded-xl px-5 py-3 text-sm font-black uppercase flex items-center gap-2 cursor-pointer"
               >
                 Guess!
               </button>
@@ -273,7 +281,7 @@ export default function GameBoard({
                 </h2>
                 <p className="text-xs text-brand-textMuted mt-1 max-w-sm">
                   Nobody successfully entered an overlapping player within the
-                  60-second time limit.
+                  30-second time limit.
                 </p>
               </>
             ) : (
