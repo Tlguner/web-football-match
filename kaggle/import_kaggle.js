@@ -41,6 +41,20 @@ const POPULAR_LEAGUES = new Set([
   'MLS1'  // USA Major League Soccer
 ]);
 
+const LEAGUE_NAME_MAP = {
+  'GB1': 'English Premier League',
+  'ES1': 'Spanish La Liga',
+  'IT1': 'Italian Serie A',
+  'L1': 'German Bundesliga',
+  'FR1': 'French Ligue 1',
+  'TR1': 'Turkish Süper Lig',
+  'NL1': 'Dutch Eredivisie',
+  'PO1': 'Portuguese Primeira Liga',
+  'SA1': 'Saudi Pro League',
+  'BRA1': 'Brazilian Série A',
+  'MLS1': 'Major League Soccer (MLS)'
+};
+
 // Youth/junior keywords to exclude
 const YOUTH_KEYWORDS = [
   'u19', 'u17', 'u18', 'u20', 'u21', 'u23', 'u22', 'u16', 'u15',
@@ -158,7 +172,8 @@ async function main() {
       
       let insertedCount = 0;
       Object.entries(professionalClubsMap).forEach(([id, clubData]) => {
-        stmt.run(clubData.name, 'Professional Football League', function(err) {
+        const realLeagueName = LEAGUE_NAME_MAP[clubData.leagueId] || 'Other Professional Leagues';
+        stmt.run(clubData.name, realLeagueName, function(err) {
           if (!err && this.lastID) {
             clubNameToSqlId[clubData.name] = this.lastID;
             insertedCount++;

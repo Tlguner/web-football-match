@@ -99,7 +99,7 @@ body {
 
 .btn-neon-secondary {
   @apply bg-brand-secondary text-white font-black uppercase tracking-wider cursor-pointer select-none;
-  border-bottom: 4px solid #be123c; /* Koyu gül kırmızısı taban gölgesi */
+  border-bottom: 4px solid #be123c; /* Dark rose red bottom shadow */
   transition: all 0.1s ease;
 }
 

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Shield, Sparkles, Send, CheckCircle2, Loader2, Edit3 } from 'lucide-react';
-import { fuzzySearch } from '../utils/fuzzy';
+import { fuzzySearch } from '../../utils/fuzzy';
 
 export default function Lobby({
   allTeams,
@@ -9,7 +9,8 @@ export default function Lobby({
   selfSocketId,
   onSubmitTeam,
   onSetName,
-  isSelfLocked
+  isSelfLocked,
+  lobbyTimerSeconds = 30
 }) {
   const [nameInput, setNameInput] = useState(selfName);
   const [isEditingName, setIsEditingName] = useState(false);
@@ -99,7 +100,7 @@ export default function Lobby({
 
   return (
     <div className="glass-panel p-8 rounded-3xl max-w-2xl w-full flex flex-col gap-8 animate-fade-in shadow-2xl">
-      <div className="flex flex-col gap-2 text-center sm:text-left border-b border-brand-border/40 pb-5">
+      <div className="flex flex-col sm:flex-row justify-between items-center gap-4 border-b border-brand-border/40 pb-5">
         <div className="flex items-center gap-3 justify-center sm:justify-start">
           <div className="p-3 bg-brand-primary/10 rounded-2xl text-brand-primary animate-pulse-slow">
             <Sparkles className="w-6 h-6" />
@@ -108,6 +109,16 @@ export default function Lobby({
             <h2 className="text-2xl font-bold tracking-tight">Round Setup</h2>
             <p className="text-brand-textMuted text-sm">Lock in your team and prepare for the race!</p>
           </div>
+        </div>
+        <div className={`flex items-center gap-2 border px-4 py-2 rounded-2xl font-black text-sm transition-all duration-300 ${
+          lobbyTimerSeconds <= 10
+            ? "text-rose-500 border-rose-500/30 bg-rose-500/10 animate-bounce"
+            : lobbyTimerSeconds <= 20
+              ? "text-amber-500 border-amber-500/30 bg-amber-500/10 animate-pulse"
+              : "text-emerald-500 border-emerald-500/30 bg-emerald-500/10"
+        }`}>
+          <span className="w-2 h-2 rounded-full bg-current animate-ping" />
+          <span>{lobbyTimerSeconds}s Remaining</span>
         </div>
       </div>
 

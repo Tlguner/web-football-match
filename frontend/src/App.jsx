@@ -1,52 +1,178 @@
-import React, { useState, useEffect, useRef } from "react";
-import { io } from "socket.io-client";
-import { Shield, Trophy } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { Shield, Trophy, User, Settings, LogOut, ChevronDown, UserPlus } from "lucide-react";
+import { Routes, Route, Navigate, useNavigate, useLocation } from "react-router-dom";
 import MainMenu from "./screens/MainMenu";
 import GameArena from "./screens/GameArena";
+import AuthScreen from "./screens/AuthScreen";
+import LeaderboardScreen from "./screens/LeaderboardScreen";
+import useArenaSocket from "./hooks/useArenaSocket";
+import ProfileDetail from "./components/profileDetail";
 import "./App.css";
 
-// Socket client instance
-let socket;
+// Helper: Initials calculation
+const getInitials = (name) => {
+  if (!name) return "?";
+  const trimmed = name.trim();
+  const parts = trimmed.split(/\s+/);
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+  }
+  return trimmed.slice(0, 2).toUpperCase();
+};
+
+// Helper: Dynamic gradient generation
+const getAvatarColor = (name) => {
+  if (!name) return "from-emerald-500 to-green-600";
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) {
+    hash = name.charCodeAt(i) + ((hash << 5) - hash);
+  }
+  const gradients = [
+    "from-emerald-500 to-teal-600",
+    "from-blue-500 to-indigo-600",
+    "from-violet-500 to-purple-600",
+    "from-fuchsia-500 to-pink-600",
+    "from-rose-500 to-red-600",
+    "from-amber-500 to-orange-600",
+    "from-cyan-500 to-blue-600",
+  ];
+  const index = Math.abs(hash) % gradients.length;
+  return gradients[index];
+};
 
 export default function App() {
-  const [isConnected, setIsConnected] = useState(false);
-  const [selfName, setSelfName] = useState("");
-  const [selfSocketId, setSelfSocketId] = useState("");
+  const {
+    isConnected,
+    selfName,
+    selfSocketId,
+    screen,
+    setScreen,
+    isSearching,
+    isSearchingRanked,
+    onlineCount,
+    allPlayers,
+    allTeams,
+    players,
+    pendingTeams,
+    gameState,
+    timerSeconds,
+    lobbyTimerSeconds,
+    roundResult,
+    logs,
+    skipVotes,
+    matchWinner,
+    toast,
+    rematchVotes,
+    isRematchRejected,
+    startMatchmaking,
+    cancelMatchmaking,
+    startRankedMatchmaking,
+    cancelRankedMatchmaking,
+    leaveArena,
+    requestRematch,
+    submitTeam,
+    setName,
+    submitGuess,
+    skipRound,
+    isSelfLocked,
+    // Auth variables
+    user,
+    authLoading,
+    isGuestSession,
+    loginUser,
+    loginAsGuest,
+    logoutUser,
+    // Custom Lobby hooks
+    isCustomRoom,
+    customRoomCode,
+    customSettings,
+    createCustomRoom,
+    joinCustomRoom,
+    setCustomRoomCode,
+  } = useArenaSocket();
 
-  // Navigation & Matchmaking Screen State
-  const [screen, setScreen] = useState("MENU"); // 'MENU' or 'ARENA'
-  const [isSearching, setIsSearching] = useState(false);
-  const [onlineCount, setOnlineCount] = useState(1);
+  const navigate = useNavigate();
+  const location = useLocation();
 
-  // Game database autocomplete elements
-  const [allPlayers, setAllPlayers] = useState([]);
-  const [allTeams, setAllTeams] = useState([]);
+  const [nameInput, setNameInput] = useState(selfName);
+  const [isEditingName, setIsEditingName] = useState(false);
 
-  // Game states
-  const [players, setPlayers] = useState([]); // Array of { id, name, score }
-  const [pendingTeams, setPendingTeams] = useState([]); // Names of locked-in players
-  const [gameState, setGameState] = useState({
-    active: false,
-    team1: null,
-    team2: null,
-    matchCount: 0,
-  });
-  const [timerSeconds, setTimerSeconds] = useState(30);
-  const [roundResult, setRoundResult] = useState(null); // Result details from roundOver
-  const [logs, setLogs] = useState([]); // Array of { timestamp, message, isSystem }
+  useEffect(() => {
+    setNameInput(selfName);
+  }, [selfName]);
 
-  // Skip votes state
-  const [skipVotes, setSkipVotes] = useState({ votes: 0, required: 1 });
-  // Match champion state
-  const [matchWinner, setMatchWinner] = useState(null);
-  // Floating alert state
-  const [toast, setToast] = useState(null);
+  const handleSaveName = (e) => {
+    e.preventDefault();
+    if (nameInput.trim()) {
+      setName(nameInput.trim());
+      setIsEditingName(false);
+    }
+  };
 
-  // Rematch States
-  const [rematchVotes, setRematchVotes] = useState([]);
-  const [isRematchRejected, setIsRematchRejected] = useState(false);
+  const handleLogoClick = () => {
+    if (screen === "AUTH") return;
+    if (screen === "ARENA") {
+      const confirmLeave = window.confirm("Are you sure you want to exit the game arena? Your current match progress will be lost.");
+      if (!confirmLeave) return;
+      leaveArena();
+    } else {
+      setScreen("MENU");
+    }
+  };
 
-  // Sync ref and block page scrolling when match winner overlay is active to keep the background static and focused
+
+  // 1. Two-way bridge: Socket screen state change triggers URL navigation
+  useEffect(() => {
+    if (authLoading) return;
+
+    const path = location.pathname;
+    if (screen === "AUTH") {
+      if (path !== "/auth") navigate("/auth", { replace: true });
+    } else if (screen === "MENU") {
+      if (path !== "/menu") navigate("/menu");
+    } else if (screen === "LEADERBOARD") {
+      if (path !== "/leaderboard") navigate("/leaderboard");
+    } else if (screen === "PROFILE") {
+      if (path !== "/profile") navigate("/profile");
+    } else if (screen === "ARENA") {
+      if (path !== "/arena") navigate("/arena");
+    }
+  }, [screen, authLoading]);
+
+  // 2. Two-way bridge: URL path change triggers Socket screen state change & Route Protection
+  useEffect(() => {
+    if (authLoading) return;
+
+    const path = location.pathname;
+
+    // A. Unauthenticated Route Protection
+    if (!user && !isGuestSession) {
+      if (path !== "/auth") {
+        setScreen("AUTH");
+      }
+      return;
+    }
+
+    // B. Authenticated Route Protection & State Sync
+    if (path === "/auth") {
+      setScreen("MENU");
+    } else if (path === "/menu") {
+      setScreen("MENU");
+    } else if (path === "/leaderboard") {
+      setScreen("LEADERBOARD");
+    } else if (path === "/profile") {
+      setScreen("PROFILE");
+    } else if (path === "/arena") {
+      // Pinpoint Route Protection: Direct address bar access to /arena is blocked if there's no active game session
+      if (screen !== "ARENA" && !gameState.active) {
+        setScreen("MENU");
+      } else {
+        setScreen("ARENA");
+      }
+    }
+  }, [location.pathname, authLoading, user, isGuestSession]);
+
+  // Block page scrolling when match winner overlay is active to keep the background static and focused
   const matchWinnerRef = useRef(null);
   useEffect(() => {
     matchWinnerRef.current = matchWinner;
@@ -62,27 +188,32 @@ export default function App() {
     };
   }, [matchWinner]);
 
-
-
-  // Light HTML5 Canvas Confetti Rain Effect on match victory
+  // Light HTML5 Canvas Confetti Rain Effect on match victory (lasts for 3 seconds)
   const canvasRef = useRef(null);
   useEffect(() => {
     if (!matchWinner || !canvasRef.current) return;
-    
+
     const canvas = canvasRef.current;
     const ctx = canvas.getContext("2d");
     let animationFrameId;
     let active = true;
-    
+
     const timeoutId = setTimeout(() => {
       active = false;
     }, 3000);
-    
+
     // Resize canvas
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
-    
-    const colors = ["#10b981", "#16a34a", "#eab308", "#ffb800", "#ffffff", "#4ade80"];
+
+    const colors = [
+      "#10b981",
+      "#16a34a",
+      "#eab308",
+      "#ffb800",
+      "#ffffff",
+      "#4ade80",
+    ];
     const confettis = Array.from({ length: 150 }).map(() => ({
       x: Math.random() * canvas.width,
       y: Math.random() * canvas.height - canvas.height,
@@ -91,19 +222,19 @@ export default function App() {
       color: colors[Math.floor(Math.random() * colors.length)],
       tilt: Math.random() * 10 - 5,
       tiltAngleIncremental: Math.random() * 0.07 + 0.02,
-      tiltAngle: 0
+      tiltAngle: 0,
     }));
-    
+
     function draw() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       let particlesOnScreen = 0;
-      
+
       confettis.forEach((p, index) => {
         p.tiltAngle += p.tiltAngleIncremental;
         p.y += (Math.cos(p.d) + 3 + p.r / 2) / 2;
         p.x += Math.sin(p.tiltAngle);
         p.tilt = Math.sin(p.tiltAngle - index / 3) * 15;
-        
+
         // Loop back to top (only if active)
         if (p.y > canvas.height) {
           if (active) {
@@ -115,7 +246,7 @@ export default function App() {
         } else {
           particlesOnScreen++;
         }
-        
+
         if (p.y <= canvas.height) {
           ctx.beginPath();
           ctx.lineWidth = p.r;
@@ -125,23 +256,23 @@ export default function App() {
           ctx.stroke();
         }
       });
-      
+
       if (particlesOnScreen > 0) {
         animationFrameId = requestAnimationFrame(draw);
       } else {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
       }
     }
-    
+
     draw();
-    
+
     // Handle resize
     const handleResize = () => {
       canvas.width = window.innerWidth;
       canvas.height = window.innerHeight;
     };
     window.addEventListener("resize", handleResize);
-    
+
     return () => {
       cancelAnimationFrame(animationFrameId);
       clearTimeout(timeoutId);
@@ -152,231 +283,25 @@ export default function App() {
     };
   }, [matchWinner]);
 
-  // Connect sockets on mount
-  useEffect(() => {
-    // In production/dev, connects to host domain
-    socket = io();
-
-    socket.on("connect", () => {
-      setIsConnected(true);
-      addLog("Successfully connected to the arena!", true);
-    });
-
-    socket.on("disconnect", () => {
-      setIsConnected(false);
-      addLog("Disconnected from server. Reconnecting...", true);
-    });
-
-    socket.on("playerIdentity", ({ name, socketId }) => {
-      setSelfName(name);
-      setSelfSocketId(socketId);
-    });
-
-    socket.on("playersUpdated", (updatedPlayers) => {
-      setPlayers(updatedPlayers);
-      setOnlineCount(updatedPlayers.length);
-    });
-
-    socket.on("allPlayers", (list) => {
-      setAllPlayers(list);
-    });
-
-    socket.on("allTeams", (list) => {
-      setAllTeams(list);
-    });
-
-    socket.on("pendingTeamsUpdated", (lockedNames) => {
-      setPendingTeams(lockedNames);
-    });
-
-    socket.on("gameState", (state) => {
-      setGameState({
-        active: state.active,
-        team1: state.team1,
-        team2: state.team2,
-        matchCount: state.matchCount || 0,
-      });
-      if (state.timerSeconds) setTimerSeconds(state.timerSeconds);
-    });
-
-    socket.on("roundStarted", ({ team1, team2, matchCount }) => {
-      setRoundResult(null);
-      setSkipVotes({ votes: 0, required: 1 });
-      setGameState({
-        active: true,
-        team1,
-        team2,
-        matchCount: matchCount || 0,
-      });
-      addLog(
-        `🔥 Race started! ${team1} vs ${team2}. Who played for both?`,
-        true,
-      );
-    });
-
-    socket.on("timerUpdate", (seconds) => {
-      setTimerSeconds(seconds);
-    });
-
-    socket.on("skipVoteUpdate", ({ votes, required }) => {
-      setSkipVotes({ votes, required });
-    });
-
-    socket.on("roundOver", (result) => {
-      setRoundResult(result);
-      setSkipVotes({ votes: 0, required: 1 });
-
-      if (result.reason === "win") {
-        addLog(
-          `🏆 ${result.winner} WON! The answer was ${result.answer}.`,
-          true,
-        );
-      }
-
-      if (result.isMatchWon) {
-        setMatchWinner(result.winner);
-      }
-
-      // Automatically clear result and reset game board after 5 seconds to match backend cooldown ONLY IF match is not won
-      if (!result.isMatchWon) {
-        setTimeout(() => {
-          setRoundResult(null);
-          setGameState({ active: false, team1: null, team2: null });
-        }, 5000);
-      }
-    });
-
-    socket.on("chatMessage", ({ message, isSystem }) => {
-      addLog(message, isSystem);
-    });
-
-    socket.on("incorrectGuess", (guess) => {
-      addLog(`❌ Incorrect guess submitted: "${guess}"`, true);
-    });
-
-    socket.on("noMatchingPlayers", ({ team1, team2 }) => {
-      setToast({
-        message: `⚠️ Ortak Oyuncu Bulunamadı! Veritabanımızda hem ${team1} hem de ${team2} forması giymiş bir oyuncu bulunmuyor. Lütfen başka takımlar seçin!`,
-        type: "error",
-      });
-      // Auto-dismiss after 5 seconds
-      setTimeout(() => {
-        setToast(null);
-      }, 5000);
-    });
-
-    socket.on("sameTeamSelected", ({ team }) => {
-      setToast({
-        message: `⚠️ İkiniz de aynı takımı (${team}) seçtiniz! Adil bir rekabet için lütfen farklı takımlar belirleyin.`,
-        type: "error",
-      });
-      setTimeout(() => {
-        setToast(null);
-      }, 5000);
-    });
-
-    // Room Matchmaking Sockets
-    socket.on("matchFound", ({ roomId }) => {
-      setScreen("ARENA");
-      setIsSearching(false);
-      setIsRematchRejected(false);
-      setRematchVotes([]);
-      addLog(`🎯 Match found! Entered Quick Match room: ${roomId}`, true);
-    });
-
-    socket.on("opponentLeft", () => {
-      setIsRematchRejected(true);
-      // Only auto-redirect if NOT currently looking at the final victory screen, so they can leave at their own pace
-      if (!matchWinnerRef.current) {
-        setToast({
-          message:
-            "⚠️ Rakip odadan ayrıldı. Ana menüye yönlendiriliyorsunuz...",
-          type: "error",
-        });
-        setTimeout(() => {
-          setToast(null);
-          setScreen("MENU");
-          setIsRematchRejected(false);
-          setMatchWinner(null);
-          setRoundResult(null);
-          setGameState({ active: false, team1: null, team2: null });
-        }, 3000);
-      }
-    });
-
-    // Rematch Socket Handlers
-    socket.on("rematchVoteUpdate", ({ votes }) => {
-      setRematchVotes(votes);
-    });
-
-    socket.on("rematchStarted", () => {
-      setMatchWinner(null);
-      setRoundResult(null);
-      setGameState({ active: false, team1: null, team2: null });
-      setRematchVotes([]);
-      setIsRematchRejected(false);
-      addLog("🔄 Rematch started! Select your new teams.", true);
-    });
-
-    socket.on("rematchRejected", () => {
-      setIsRematchRejected(true);
-      addLog("🚫 Opponent declined the rematch and returned to menu.", true);
-    });
-
-    return () => {
-      socket.disconnect();
-    };
-  }, []); // mount-only, zero reconnects!
-
-  const addLog = (message, isSystem = false) => {
-    setLogs((prev) => [...prev, { timestamp: new Date(), message, isSystem }]);
-  };
-
-  const handleStartMatchmaking = () => {
-    setIsSearching(true);
-    socket.emit("joinQuickMatch");
-    addLog("🔍 Matchmaking started: Searching for an arena opponent...", true);
-  };
-
-  const handleCancelMatchmaking = () => {
-    setIsSearching(false);
-    socket.emit("leaveQueue");
-    addLog("🚫 Matchmaking cancelled.", true);
-  };
-
-  const handleLeaveArena = () => {
-    socket.emit("leaveRoom");
-    setScreen("MENU");
-    setMatchWinner(null);
-    setRoundResult(null);
-    setGameState({ active: false, team1: null, team2: null });
-    setIsRematchRejected(false);
-    setRematchVotes([]);
-    addLog("🚪 Left the game arena. Returning to Main Menu.", true);
-  };
-
-  const handleRequestRematch = () => {
-    socket.emit("requestRematch");
-  };
-
-  const handleSubmitTeam = (team) => {
-    socket.emit("submitTeam", team);
-  };
-
-  const handleSetName = (newName) => {
-    socket.emit("setPlayerName", newName);
-  };
-
-  const handleSubmitGuess = (guess) => {
-    socket.emit("submitGuess", guess);
-  };
-
-  const handleSkipRound = () => {
-    socket.emit("skipRound");
-  };
-
-  // Compute if current client is locked in
-  const isSelfLocked = pendingTeams.includes(selfName);
+  if (authLoading) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-screen bg-brand-dark text-brand-light">
+        <div className="glass-panel p-8 rounded-3xl flex flex-col items-center gap-4 border border-brand-primary/20 shadow-[0_0_50px_rgba(16,185,129,0.15)] animate-pulse max-w-sm w-full text-center">
+          <div className="bg-brand-primary/20 text-brand-primary p-4 rounded-2xl animate-spin-slow">
+            <Shield className="w-10 h-10 fill-brand-primary/10 text-brand-primary" />
+          </div>
+          <div>
+            <h2 className="text-xl font-black uppercase tracking-widest text-emerald-500">
+              CrossTeam Clash
+            </h2>
+            <p className="text-slate-400 text-xs font-bold uppercase tracking-wider mt-2">
+              Verifying connection...
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col min-h-screen relative overflow-hidden">
@@ -385,23 +310,93 @@ export default function App() {
 
       {/* Spectacular Match Champion Victory Overlay */}
       {matchWinner && (
-        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-brand-dark/90 backdrop-blur-md animate-fade-in">
-          <div className="glass-panel p-10 rounded-3xl border border-brand-primary/30 max-w-md w-full text-center flex flex-col items-center gap-6 shadow-[0_0_50px_rgba(99,102,241,0.25)] animate-scale-in">
-            <div className="p-4 bg-brand-primary/20 text-brand-primary rounded-full animate-bounce">
-              <Trophy className="w-16 h-16 fill-brand-primary/10 text-brand-primary" />
-            </div>
-            <div>
-              <h2 className="text-3xl font-black tracking-wide text-brand-primary uppercase">
-                MATCH CHAMPION!
-              </h2>
-              <p className="text-lg font-bold text-brand-light mt-2">
-                {matchWinner} has won the match!
-              </p>
-              <p className="text-brand-textMuted text-xs mt-1">
-                First to reach 3 victories
-              </p>
-            </div>
-            <div className="w-full bg-slate-100/80 border border-slate-200 p-4 rounded-2xl mt-2 text-xs flex flex-col gap-2 shadow-inner">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-brand-dark/90 backdrop-blur-md animate-fade-in flex items-center justify-center p-4">
+          <div className="glass-panel p-5 sm:p-10 rounded-3xl border border-brand-primary/30 max-w-md w-full text-center flex flex-col items-center gap-4 sm:gap-6 shadow-[0_0_50px_rgba(99,102,241,0.25)] animate-scale-in my-auto">
+            {matchWinner === "Draw" ? (
+              <>
+                <div className="p-2.5 sm:p-4 bg-amber-500/20 text-amber-400 rounded-full animate-pulse border border-amber-500/30">
+                  <span className="text-3xl sm:text-5xl">🤝</span>
+                </div>
+                <div>
+                  <h2 className="text-2xl sm:text-3xl font-black tracking-wide text-amber-400 uppercase">
+                    MATCH DRAWN!
+                  </h2>
+                  <p className="text-base sm:text-lg font-bold text-brand-light mt-1.5 sm:mt-2">
+                    Friendship Wins!
+                  </p>
+                  <p className="text-brand-textMuted text-xs mt-0.5 sm:mt-1">
+                    {isCustomRoom && customSettings?.gameMode === "survival"
+                      ? "No winner emerged in the survival struggle."
+                      : "No winner emerged due to consecutive AFK rounds."}
+                  </p>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="p-2.5 sm:p-4 bg-brand-primary/20 text-brand-primary rounded-full animate-bounce">
+                  <Trophy className="w-10 h-10 sm:w-16 sm:h-16 fill-brand-primary/10 text-brand-primary" />
+                </div>
+                <div>
+                  <h2 className="text-2xl sm:text-3xl font-black tracking-wide text-brand-primary uppercase">
+                    MATCH CHAMPION!
+                  </h2>
+                  <p className="text-base sm:text-lg font-bold text-brand-light mt-1.5 sm:mt-2">
+                    {matchWinner} has won the match!
+                  </p>
+                  <p className="text-brand-textMuted text-xs mt-0.5 sm:mt-1">
+                    {isCustomRoom && customSettings?.gameMode === "survival"
+                      ? "Successfully won the survival struggle!"
+                      : "First to reach 3 victories"}
+                  </p>
+                </div>
+              </>
+            )}
+
+            {/* Premium MMR & League updates progression visual */}
+            {(() => {
+              const matchStats = roundResult?.matchStats;
+              if (isGuestSession) {
+                return (
+                  <div className="w-full bg-amber-500/10 border border-amber-500/30 text-amber-300 p-3 sm:p-3.5 rounded-2xl text-xs font-bold leading-relaxed shadow-sm">
+                    📢 Guest Session: MMR and stats updates are locked. Please register to save progress!
+                  </div>
+                );
+              } else if (matchStats) {
+                const isWinner = matchWinner === selfName;
+                const updates = isWinner
+                  ? matchStats.winnerUpdates
+                  : matchStats.loserUpdates;
+                if (updates) {
+                  return (
+                    <div
+                      className={`w-full border p-3 sm:p-4 rounded-2xl flex flex-col items-center gap-1 sm:gap-1.5 shadow-sm ${
+                        isWinner
+                          ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300 shadow-[0_0_15px_rgba(16,185,129,0.1)] animate-pulse"
+                          : "bg-rose-500/10 border-rose-500/30 text-rose-300 shadow-[0_0_15px_rgba(244,63,94,0.1)]"
+                      }`}
+                    >
+                      <span className="text-[10px] uppercase font-black tracking-widest text-brand-textMuted">
+                        Ranked Rating Update
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-lg font-black">
+                          {updates.mmrChange}
+                        </span>
+                        <span className="text-xs bg-white/10 px-2.5 py-0.5 rounded-full font-extrabold uppercase">
+                          {updates.newLeague}
+                        </span>
+                      </div>
+                      <span className="text-[10px] text-brand-textMuted font-bold">
+                        New Rating: {updates.newMMR} MMR
+                      </span>
+                    </div>
+                  );
+                }
+              }
+              return null;
+            })()}
+
+            <div className="w-full bg-slate-100/80 border border-slate-200 p-3.5 rounded-2xl mt-1.5 sm:mt-2 text-xs flex flex-col gap-1.5 sm:gap-2 shadow-inner">
               <p className="text-slate-500 uppercase font-black tracking-wider text-[10px]">
                 Match Results
               </p>
@@ -429,7 +424,9 @@ export default function App() {
                           : "font-mono text-slate-500"
                       }
                     >
-                      {isWinner ? "3 pts" : `${p.score} pts`}
+                      {isCustomRoom && customSettings?.gameMode === "survival"
+                        ? `${p.score} HP`
+                        : `${p.score} pts`}
                     </span>
                   </div>
                 );
@@ -437,42 +434,43 @@ export default function App() {
             </div>
 
             {/* Rematch Actions Panel */}
-            <div className="w-full flex flex-col gap-3 mt-2">
+            <div className="w-full flex flex-col gap-3 mt-1.5 sm:mt-2">
               {isRematchRejected ? (
                 <p className="text-xs text-rose-500 font-extrabold animate-pulse">
-                  ⚠️ Rakip ana menüye döndü. Tekrar oynanamaz.
+                  ⚠️ Opponent returned to main menu. Rematch unavailable.
                 </p>
               ) : (
                 <>
                   {rematchVotes.includes(selfSocketId) && (
                     <p className="text-xs text-emerald-600 font-extrabold animate-pulse">
-                      ⏳ Rakibin kabul etmesi bekleniyor...
+                      ⏳ Waiting for opponent's response...
                     </p>
                   )}
-                  {rematchVotes.length > 0 && !rematchVotes.includes(selfSocketId) && (
-                    <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-3.5 py-2.5 rounded-xl text-xs font-black animate-bounce flex items-center justify-center gap-1.5 shadow-sm">
-                      <span>🎮</span>
-                      <span>Rakibin rövanş (Rematch) teklif etti!</span>
-                    </div>
-                  )}
+                  {rematchVotes.length > 0 &&
+                    !rematchVotes.includes(selfSocketId) && (
+                      <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-3.5 py-2.5 rounded-xl text-xs font-black animate-bounce flex items-center justify-center gap-1.5 shadow-sm">
+                        <span>🎮</span>
+                        <span>Opponent has offered a rematch!</span>
+                      </div>
+                    )}
                 </>
               )}
 
-              <div className="flex gap-3">
+              <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3 w-full">
                 <button
-                  onClick={handleRequestRematch}
+                  onClick={requestRematch}
                   disabled={
                     isRematchRejected || rematchVotes.includes(selfSocketId)
                   }
-                  className="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-black uppercase tracking-wider py-3.5 rounded-xl transition-all shadow-sm active:translate-y-[1px] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                  className="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-black uppercase tracking-wider py-3 sm:py-3.5 rounded-xl transition-all shadow-sm active:translate-y-[1px] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                 >
                   {rematchVotes.includes(selfSocketId)
                     ? "Rematch Voted"
                     : "Rematch"}
                 </button>
                 <button
-                  onClick={handleLeaveArena}
-                  className="flex-1 bg-rose-600 hover:bg-rose-700 text-white text-xs font-black uppercase tracking-wider py-3.5 rounded-xl transition-all shadow-sm active:translate-y-[1px] cursor-pointer"
+                  onClick={leaveArena}
+                  className="flex-1 bg-rose-600 hover:bg-rose-700 text-white text-xs font-black uppercase tracking-wider py-3 sm:py-3.5 rounded-xl transition-all shadow-sm active:translate-y-[1px] cursor-pointer"
                 >
                   Return to Main Menu
                 </button>
@@ -498,7 +496,14 @@ export default function App() {
 
       {/* Main Premium Navbar */}
       <header className="border-b border-brand-border/40 bg-brand-dark/60 backdrop-blur-md sticky top-0 z-50 px-6 py-4 flex items-center justify-between shadow-sm">
-        <div className="flex items-center gap-3">
+        <div
+          onClick={handleLogoClick}
+          className={`flex items-center gap-3 select-none ${
+            screen !== "AUTH"
+              ? "cursor-pointer hover:opacity-90 active:scale-95 transition-all duration-150"
+              : ""
+          }`}
+        >
           <div className="bg-brand-primary p-2 rounded-xl text-white shadow-[0_4px_12px_rgba(22,163,74,0.25)]">
             <Shield className="w-5 h-5 fill-white" />
           </div>
@@ -521,48 +526,159 @@ export default function App() {
               {isConnected ? "Arena Connected" : "Connecting..."}
             </span>
           </div>
+
+          {screen !== "AUTH" && (
+            <button
+              onClick={() =>
+                setScreen(screen === "LEADERBOARD" ? "MENU" : "LEADERBOARD")
+              }
+              className={`p-2 rounded-xl border transition-all cursor-pointer flex items-center justify-center gap-1 shadow-sm ${
+                screen === "LEADERBOARD"
+                  ? "bg-brand-accent/20 border-brand-accent text-brand-accent shadow-[0_0_15px_rgba(234,179,8,0.15)] animate-pulse"
+                  : "bg-brand-dark/40 border-brand-border/40 text-brand-textMuted hover:text-brand-accent hover:border-brand-accent/35"
+              }`}
+              title="Leaderboard"
+            >
+              <Trophy className="w-4 h-4 fill-current" />
+            </button>
+          )}
+
+          {screen !== "AUTH" && selfName && (
+            <>
+              <div className="h-5 w-px bg-brand-border/40 sm:block hidden" />
+              <div className="group relative flex items-center gap-2.5 cursor-pointer py-1.5 px-3.5 rounded-xl hover:bg-brand-dark/40 transition-all duration-300 select-none">
+                <div
+                  className={`w-8 h-8 rounded-lg bg-gradient-to-br ${getAvatarColor(selfName)} flex items-center justify-center font-black text-white text-xs shadow-sm`}
+                >
+                  {getInitials(selfName)}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <div className="flex flex-col sm:flex hidden text-left">
+                    <span className="text-xs font-black text-brand-light leading-tight">
+                      {selfName}
+                    </span>
+                    <span className="text-[9px] text-brand-textMuted leading-none font-bold uppercase tracking-widest">
+                      {isGuestSession ? "Guest" : user?.league || "Bronze V"}
+                    </span>
+                  </div>
+                  <ChevronDown className="w-3.5 h-3.5 text-brand-textMuted group-hover:text-brand-light transition-all duration-300 group-hover:rotate-180" />
+                </div>
+
+                {/* Hover Dropdown Menu */}
+                <div className="absolute right-0 top-full mt-2 w-48 bg-brand-dark/95 border border-brand-border/60 backdrop-blur-md rounded-2xl shadow-2xl p-2 flex flex-col gap-1 transition-all duration-300 opacity-0 scale-95 pointer-events-none group-hover:opacity-100 group-hover:scale-100 group-hover:pointer-events-auto origin-top-right z-50 text-left before:absolute before:-top-2 before:left-0 before:right-0 before:h-2 before:content-['']">
+                  <button
+                    onClick={() => setScreen("PROFILE")}
+                    className="w-full text-left px-3 py-2.5 text-xs font-bold text-slate-350 hover:text-white hover:bg-brand-primary/10 rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
+                  >
+                    <User className="w-3.5 h-3.5 text-brand-primary" />
+                    <span>Profile Details</span>
+                  </button>
+                  <button
+                    onClick={() => alert("Game settings and preferences coming soon!")}
+                    className="w-full text-left px-3 py-2.5 text-xs font-bold text-slate-350 hover:text-white hover:bg-brand-primary/10 rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
+                  >
+                    <Settings className="w-3.5 h-3.5 text-brand-accent" />
+                    <span>Game Settings</span>
+                  </button>
+                  <div className="h-px bg-brand-border/20 my-1" />
+                  <button
+                    onClick={logoutUser}
+                    className="w-full text-left px-3 py-2.5 text-xs font-bold text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>{isGuestSession ? "Exit Session" : "Log Out"}</span>
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
         </div>
       </header>
 
       {/* Screen Render */}
-      {screen === "MENU" ? (
-        <MainMenu
-          selfName={selfName}
-          onSetName={handleSetName}
-          isSearching={isSearching}
-          onStartMatchmaking={handleStartMatchmaking}
-          onCancelMatchmaking={handleCancelMatchmaking}
-          onlineCount={onlineCount}
-        />
-      ) : (
-        <GameArena
-          gameState={gameState}
-          timerSeconds={timerSeconds}
-          allPlayers={allPlayers}
-          onSubmitGuess={handleSubmitGuess}
-          onSkipRound={handleSkipRound}
-          roundResult={roundResult}
-          selfSocketId={selfSocketId}
-          skipVotes={skipVotes}
-          allTeams={allTeams}
-          pendingTeams={pendingTeams}
-          selfName={selfName}
-          onSubmitTeam={handleSubmitTeam}
-          onSetName={handleSetName}
-          isSelfLocked={isSelfLocked}
-          players={players}
-          logs={logs}
-          onLeaveArena={handleLeaveArena}
-        />
-      )}
+      {/* Screen Render */}
+      <Routes>
+        <Route path="/auth" element={<AuthScreen onAuthSuccess={loginUser} onGuestLogin={loginAsGuest} />} />
+        <Route path="/menu" element={
+          <MainMenu
+            selfName={selfName}
+            onSetName={setName}
+            isSearching={isSearching}
+            onStartMatchmaking={startMatchmaking}
+            onCancelMatchmaking={cancelMatchmaking}
+            isSearchingRanked={isSearchingRanked}
+            onStartRankedMatchmaking={startRankedMatchmaking}
+            onCancelRankedMatchmaking={cancelRankedMatchmaking}
+            onlineCount={onlineCount}
+            user={user}
+            isGuestSession={isGuestSession}
+            logoutUser={logoutUser}
+            setScreen={setScreen}
+            isCustomRoom={isCustomRoom}
+            customRoomCode={customRoomCode}
+            customSettings={customSettings}
+            onCreateCustomRoom={createCustomRoom}
+            onJoinCustomRoom={joinCustomRoom}
+            setCustomRoomCode={setCustomRoomCode}
+          />
+        } />
+        <Route path="/leaderboard" element={<LeaderboardScreen onBack={() => setScreen("MENU")} />} />
+        <Route path="/profile" element={
+          <ProfileDetail
+            selfName={selfName}
+            user={user}
+            isGuestSession={isGuestSession}
+            nameInput={nameInput}
+            setNameInput={setNameInput}
+            isEditingName={isEditingName}
+            setIsEditingName={setIsEditingName}
+            handleSaveName={handleSaveName}
+            onBack={() => setScreen("MENU")}
+            onSignUpLogin={() => setScreen("AUTH")}
+          />
+        } />
+        <Route path="/arena" element={
+          <GameArena
+            gameState={gameState}
+            timerSeconds={timerSeconds}
+            allPlayers={allPlayers}
+            onSubmitGuess={submitGuess}
+            onSkipRound={skipRound}
+            roundResult={roundResult}
+            selfSocketId={selfSocketId}
+            skipVotes={skipVotes}
+            allTeams={allTeams}
+            pendingTeams={pendingTeams}
+            selfName={selfName}
+            onSubmitTeam={submitTeam}
+            onSetName={setName}
+            isSelfLocked={isSelfLocked}
+            players={players}
+            logs={logs}
+            onLeaveArena={leaveArena}
+            isCustomRoom={isCustomRoom}
+            customSettings={customSettings}
+            lobbyTimerSeconds={lobbyTimerSeconds}
+          />
+        } />
+        {/* Default Fallback Redirect */}
+        <Route path="*" element={<Navigate to="/menu" replace />} />
+      </Routes>
 
       {/* Premium Footer */}
       <footer className="border-t border-brand-border/30 bg-brand-dark/20 text-center py-5 text-xs text-brand-textMuted mt-auto relative z-0">
-        <p>© 2026 CrossTeam Clash. Rebuilt to Premium Beta with React + SQL.</p>
+        <p>
+          © 2026 CrossTeam Clash. Rebuilt to Premium Beta with React + SQLite.
+        </p>
       </footer>
 
+
+
       {/* HTML5 Canvas Victory Confetti */}
-      <canvas ref={canvasRef} className="fixed inset-0 pointer-events-none z-50" />
+      <canvas
+        ref={canvasRef}
+        className="fixed inset-0 pointer-events-none z-50"
+      />
     </div>
   );
 }

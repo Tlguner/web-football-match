@@ -1,9 +1,9 @@
 import React from 'react';
 import { LogOut } from 'lucide-react';
-import GameBoard from '../components/GameBoard';
-import Lobby from '../components/Lobby';
-import Scoreboard from '../components/Scoreboard';
-import GameLogs from '../components/GameLogs';
+import GameBoard from '../components/arena/GameBoard';
+import Lobby from '../components/arena/Lobby';
+import Scoreboard from '../components/arena/Scoreboard';
+import GameLogs from '../components/arena/GameLogs';
 
 export default function GameArena({
   gameState,
@@ -22,7 +22,10 @@ export default function GameArena({
   isSelfLocked,
   players,
   logs,
-  onLeaveArena
+  onLeaveArena,
+  isCustomRoom,
+  customSettings,
+  lobbyTimerSeconds
 }) {
   return (
     <main className="flex-1 max-w-7xl w-full mx-auto px-4 pt-4 pb-12 sm:px-6 sm:pt-6 sm:pb-16 lg:px-8 lg:pt-8 lg:pb-24 flex flex-col gap-6 relative z-20">
@@ -32,7 +35,11 @@ export default function GameArena({
           <span className="w-2.5 h-2.5 rounded-full bg-brand-primary animate-pulse" />
           <div>
             <p className="text-xs font-black uppercase text-brand-light">Active Arena Session</p>
-            <p className="text-[10px] uppercase font-bold text-brand-textMuted mt-0.5">Quick Match Arena</p>
+            <p className="text-[10px] uppercase font-bold text-brand-textMuted mt-0.5 animate-pulse">
+              {isCustomRoom 
+                ? `Custom Room (${customSettings?.gameMode === 'survival' ? 'Survival - 5000 HP' : 'Classic - 3 Points'})` 
+                : 'Quick Match Arena'}
+            </p>
           </div>
         </div>
         
@@ -60,6 +67,9 @@ export default function GameArena({
               roundResult={roundResult}
               selfSocketId={selfSocketId}
               skipVotes={skipVotes}
+              isCustomRoom={isCustomRoom}
+              customSettings={customSettings}
+              players={players}
             />
           ) : (
             <Lobby
@@ -70,13 +80,19 @@ export default function GameArena({
               onSubmitTeam={onSubmitTeam}
               onSetName={onSetName}
               isSelfLocked={isSelfLocked}
+              lobbyTimerSeconds={lobbyTimerSeconds}
             />
           )}
         </div>
 
         {/* Side Panel: Scoreboard & Real-Time Log Feeds */}
         <div className="flex flex-col sm:flex-row lg:flex-col gap-6 w-full lg:w-80 h-full lg:h-[calc(100vh-210px)] sticky lg:top-24 relative z-10">
-          <Scoreboard players={players} selfSocketId={selfSocketId} />
+          <Scoreboard 
+            players={players} 
+            selfSocketId={selfSocketId} 
+            isCustomRoom={isCustomRoom}
+            customSettings={customSettings}
+          />
           <GameLogs logs={logs} />
         </div>
       </div>

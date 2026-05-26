@@ -1,115 +1,99 @@
 import React, { useState, useEffect } from 'react';
 import { Trophy, Shield, Users, Lock, Play, Sparkles, Loader2, RefreshCw } from 'lucide-react';
 
+// Helper: Initials calculation
+const getInitials = (name) => {
+  if (!name) return "?";
+  const trimmed = name.trim();
+  const parts = trimmed.split(/\s+/);
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+  }
+  return trimmed.slice(0, 2).toUpperCase();
+};
+
+// Helper: Dynamic gradient generation based on name hash
+const getAvatarColor = (name) => {
+  if (!name) return "from-emerald-500 to-green-600";
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) {
+    hash = name.charCodeAt(i) + ((hash << 5) - hash);
+  }
+  const gradients = [
+    "from-emerald-500 to-teal-600",
+    "from-blue-500 to-indigo-600",
+    "from-violet-500 to-purple-600",
+    "from-fuchsia-500 to-pink-600",
+    "from-rose-500 to-red-600",
+    "from-amber-500 to-orange-600",
+    "from-cyan-500 to-blue-600",
+  ];
+  const index = Math.abs(hash) % gradients.length;
+  return gradients[index];
+};
+
 export default function MainMenu({
   selfName,
   onSetName,
   isSearching,
+  isSearchingRanked,
   onStartMatchmaking,
   onCancelMatchmaking,
-  onlineCount
+  onStartRankedMatchmaking,
+  onCancelRankedMatchmaking,
+  onlineCount,
+  user,
+  isGuestSession,
+  logoutUser,
+  setScreen,
+  // Custom Lobby props
+  isCustomRoom,
+  customRoomCode,
+  customSettings,
+  onCreateCustomRoom,
+  onJoinCustomRoom,
+  setCustomRoomCode
 }) {
-  const [nameInput, setNameInput] = useState(selfName);
-  const [isEditingName, setIsEditingName] = useState(false);
+  // Custom Lobby local states
+  const [isCustomModalOpen, setIsCustomModalOpen] = useState(false);
+  const [isJoinModalOpen, setIsJoinModalOpen] = useState(false);
+  const [customGameMode, setCustomGameMode] = useState("classic"); // 'classic' or 'survival'
+  const [customRegionFilter, setCustomRegionFilter] = useState("all"); // 'all', 'europe', 'americas', 'asia'
+  const [joinCodeInput, setJoinCodeInput] = useState("");
 
-  // Keep local name input synchronized if selfName prop updates from server
-  useEffect(() => {
-    setNameInput(selfName);
-  }, [selfName]);
-
-  const handleSaveName = (e) => {
-    e.preventDefault();
-    if (nameInput.trim()) {
-      onSetName(nameInput.trim());
-      setIsEditingName(false);
+  const handleCopyCode = () => {
+    const code = customRoomCode;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(code)
+        .then(() => alert("Room code copied!"))
+        .catch(() => fallbackCopy(code));
+    } else {
+      fallbackCopy(code);
     }
+  };
+
+  const fallbackCopy = (code) => {
+    const textArea = document.createElement("textarea");
+    textArea.value = code;
+    textArea.style.position = "fixed";
+    textArea.style.left = "-999999px";
+    textArea.style.top = "-999999px";
+    document.body.appendChild(textArea);
+    textArea.focus();
+    textArea.select();
+    try {
+      document.execCommand('copy');
+      alert("Room code copied!");
+    } catch (err) {
+      console.error("Copy failed:", err);
+      alert("Room Code: " + code);
+    }
+    document.body.removeChild(textArea);
   };
 
   return (
     <div className="flex-1 w-full max-w-5xl mx-auto flex flex-col justify-center py-6 px-4 md:px-8 relative z-20 animate-scale-in">
-      {/* Upper Dashboard: Profile Card & Leaderboard / Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-        
-        {/* Profile Card & Nickname Editor */}
-        <div className="glass-panel p-6 rounded-2xl flex flex-col gap-4 border border-brand-border/40 relative overflow-hidden group">
-          <div className="absolute top-0 right-0 w-24 h-24 bg-brand-primary/5 rounded-full blur-2xl group-hover:bg-brand-primary/10 transition-all" />
-          
-          <h3 className="text-xs uppercase tracking-widest font-extrabold text-brand-textMuted flex items-center gap-1.5">
-            <Shield className="w-3.5 h-3.5 text-brand-primary" /> Player Profile
-          </h3>
-          
-          <div className="flex items-center gap-3 mt-1">
-            <div className="w-12 h-12 rounded-xl bg-brand-primary/20 border border-brand-primary/30 flex items-center justify-center font-black text-brand-primary text-xl">
-              {selfName.charAt(0).toUpperCase()}
-            </div>
-            
-            <div className="flex-1 min-w-0">
-              {isEditingName ? (
-                <form onSubmit={handleSaveName} className="flex gap-2">
-                  <input
-                    type="text"
-                    value={nameInput}
-                    onChange={(e) => setNameInput(e.target.value)}
-                    className="bg-brand-dark border border-brand-primary/40 text-white rounded-lg px-2.5 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-brand-primary w-full"
-                    autoFocus
-                    maxLength={16}
-                  />
-                  <button type="submit" className="bg-brand-primary hover:bg-brand-primary/95 text-white text-xs px-2.5 py-1 rounded-lg font-semibold">
-                    Save
-                  </button>
-                </form>
-              ) : (
-                <div className="flex items-center gap-2">
-                  <p className="font-extrabold text-brand-light truncate">{selfName}</p>
-                  <button
-                    onClick={() => {
-                      setNameInput(selfName);
-                      setIsEditingName(true);
-                    }}
-                    className="text-[10px] text-brand-primary hover:text-brand-primary/90 underline font-semibold"
-                  >
-                    Edit
-                  </button>
-                </div>
-              )}
-              <p className="text-[10px] text-brand-textMuted uppercase font-bold tracking-widest mt-0.5">Ranked Level 1</p>
-            </div>
-          </div>
 
-          <div className="h-px bg-brand-border/20 my-1" />
-          
-          <div className="flex justify-between items-center text-xs text-brand-textMuted">
-            <span>Server Status</span>
-            <span className="text-brand-accent font-semibold flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-brand-accent animate-pulse" /> Online
-            </span>
-          </div>
-        </div>
-
-        {/* Global Statistics Panel */}
-        <div className="glass-panel p-6 rounded-2xl md:col-span-2 flex flex-col gap-4 border border-brand-border/40 relative overflow-hidden group">
-          <div className="absolute top-0 right-0 w-36 h-36 bg-brand-secondary/5 rounded-full blur-3xl" />
-          
-          <h3 className="text-xs uppercase tracking-widest font-extrabold text-brand-textMuted flex items-center gap-1.5">
-            <Trophy className="w-3.5 h-3.5 text-brand-accent" /> Statistics & Arena Rating
-          </h3>
- 
-          <div className="grid grid-cols-3 gap-4 mt-2">
-            <div className="bg-brand-dark/40 border border-brand-border/40 p-3 rounded-xl text-center">
-              <p className="text-[10px] text-brand-textMuted uppercase font-bold tracking-wider">Matches</p>
-              <p className="text-xl font-black text-brand-light mt-1">0</p>
-            </div>
-            <div className="bg-brand-dark/40 border border-brand-border/40 p-3 rounded-xl text-center">
-              <p className="text-[10px] text-brand-textMuted uppercase font-bold tracking-wider">Win Rate</p>
-              <p className="text-xl font-black text-brand-light mt-1">0%</p>
-            </div>
-            <div className="bg-brand-dark/40 border border-brand-border/40 p-3 rounded-xl text-center">
-              <p className="text-[10px] text-brand-textMuted uppercase font-bold tracking-wider">MMR Rating</p>
-              <p className="text-xl font-black text-brand-accent mt-1">1000</p>
-            </div>
-          </div>
-        </div>
-      </div>
 
       {/* Lower Grid: Mode Selection Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -124,7 +108,7 @@ export default function MainMenu({
 
           <div className="flex flex-col gap-2">
             <h2 className="text-2xl font-black tracking-wide text-brand-light uppercase">Quick Match</h2>
-            <p className="text-xs text-brand-textMuted max-w-[200px] mx-auto leading-relaxed">
+            <p className="text-xs text-brand-textMuted max-w-[200px] mx-auto leading-relaxed font-bold">
               Find an active arena opponent, choose custom teams, and race to guess overlapping players.
             </p>
           </div>
@@ -134,7 +118,7 @@ export default function MainMenu({
               onClick={onCancelMatchmaking}
               className="w-full bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 rounded-2xl py-3.5 text-xs font-black uppercase tracking-widest transition-all duration-300 flex items-center justify-center gap-2 relative z-30 cursor-pointer"
             >
-              <Loader2 className="w-3.5 h-3.5 animate-spin" /> Matchmaking... (Cancel)
+              <Loader2 className="w-3.5 h-3.5 animate-spin" /> Searching Match... (Cancel)
             </button>
           ) : (
             <button
@@ -146,46 +130,119 @@ export default function MainMenu({
           )}
         </div>
 
-        {/* Ranked Match Card (Locked) */}
-        <div className="glass-panel p-8 rounded-3xl border border-brand-border/40 flex flex-col items-center justify-between text-center gap-6 group relative overflow-hidden min-h-[280px] opacity-70">
-          <div className="absolute inset-0 bg-brand-dark/20 backdrop-blur-[1px] pointer-events-none" />
+        {/* Ranked Match Card */}
+        <div className="glass-panel p-8 rounded-3xl border border-brand-border/40 flex flex-col items-center justify-between text-center gap-6 group relative overflow-hidden min-h-[280px]">
+          {isGuestSession && (
+            <div className="absolute inset-0 bg-brand-dark/45 backdrop-blur-[1.5px] pointer-events-none z-10" />
+          )}
           
-          <div className="p-4 bg-brand-border/40 text-brand-textMuted rounded-full relative">
-            <Lock className="w-8 h-8 text-brand-textMuted" />
-          </div>
+          {isGuestSession ? (
+            <>
+              <div className="p-4 bg-amber-500/10 text-amber-500 rounded-full relative z-20 shadow-[0_0_20px_rgba(245,158,11,0.1)]">
+                <Lock className="w-8 h-8 text-amber-500" />
+              </div>
 
-          <div className="flex flex-col gap-2">
-            <h2 className="text-2xl font-black tracking-wide text-brand-textMuted uppercase flex items-center justify-center gap-2">
-              Ranked Match
-            </h2>
-            <p className="text-xs text-brand-textMuted max-w-[200px] mx-auto leading-relaxed">
-              Climb the Diamond League leaderboard! Gain MMR for victories, lose rating for defeats.
-            </p>
-          </div>
+              <div className="flex flex-col gap-2 relative z-20">
+                <h2 className="text-2xl font-black tracking-wide text-amber-400 uppercase flex items-center justify-center gap-2">
+                  Ranked Match
+                </h2>
+                <p className="text-xs text-slate-350 max-w-[200px] mx-auto leading-relaxed font-bold">
+                  Climb the Diamond League! Gain or lose MMR. Guest players cannot join.
+                </p>
+                <div className="mt-1 bg-amber-500/10 border border-amber-500/20 rounded-xl py-1 px-3 inline-block mx-auto">
+                  <span className="text-[10px] uppercase font-bold text-amber-500/80 tracking-wider mr-1.5 font-sans">Your Rating:</span>
+                  <span className="text-xs font-black text-amber-500 font-mono">1000 MMR</span>
+                </div>
+              </div>
 
-          <div className="w-full bg-brand-dark/60 text-brand-textMuted border border-brand-border/40 rounded-2xl py-3.5 text-xs font-black uppercase tracking-widest pointer-events-none flex items-center justify-center gap-1.5">
-            <Lock className="w-3.5 h-3.5" /> Coming Soon
-          </div>
+              <button
+                onClick={() => setScreen("AUTH")}
+                className="w-full bg-amber-500 hover:bg-amber-600 text-brand-dark rounded-2xl py-3.5 text-xs font-black uppercase tracking-widest transition-all duration-300 shadow-[0_4px_15px_rgba(245,158,11,0.25)] active:translate-y-[1px] relative z-20 cursor-pointer"
+              >
+                Register & Unlock
+              </button>
+            </>
+          ) : (
+            <>
+              <div className="p-4 bg-brand-accent/15 text-brand-accent rounded-full relative z-20 shadow-[0_0_20px_rgba(245,158,11,0.1)] animate-pulse">
+                <Trophy className="w-8 h-8 text-brand-accent fill-brand-accent/10" />
+              </div>
+
+              <div className="flex flex-col gap-2 relative z-20">
+                <h2 className="text-2xl font-black tracking-wide text-brand-light uppercase flex items-center justify-center gap-2">
+                  Ranked Match
+                </h2>
+                <p className="text-xs text-brand-textMuted max-w-[200px] mx-auto leading-relaxed font-bold">
+                  Climb the Diamond League leaderboard! Gain MMR for victories, lose rating for defeats.
+                </p>
+                <div className="mt-1 bg-brand-accent/10 border border-brand-accent/20 rounded-xl py-1 px-3 inline-block mx-auto">
+                  <span className="text-[10px] uppercase font-bold text-brand-textMuted tracking-wider mr-1.5 font-sans">Your Rating:</span>
+                  <span className="text-xs font-black text-brand-accent font-mono">{user?.mmr || 1000} MMR</span>
+                </div>
+              </div>
+
+              {isSearchingRanked ? (
+                <button
+                  onClick={onCancelRankedMatchmaking}
+                  className="w-full bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 rounded-2xl py-3.5 text-xs font-black uppercase tracking-widest transition-all duration-300 flex items-center justify-center gap-2 relative z-30 cursor-pointer"
+                >
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" /> Searching Match... (Cancel)
+                </button>
+              ) : (
+                <button
+                  onClick={onStartRankedMatchmaking}
+                  className="w-full bg-amber-500 hover:bg-amber-600 text-white font-black uppercase tracking-widest rounded-2xl py-3.5 text-xs border-b-4 border-amber-700 active:translate-y-[3px] active:border-b transition-all duration-100 shadow-[0_4px_20px_rgba(245,158,11,0.25)] relative z-30 flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-white animate-pulse" /> Play Ranked!
+                </button>
+              )}
+            </>
+          )}
         </div>
 
-        {/* Solo Training / Practice (Locked) */}
-        <div className="glass-panel p-8 rounded-3xl border border-brand-border/40 flex flex-col items-center justify-between text-center gap-6 group relative overflow-hidden min-h-[280px] opacity-70">
-          <div className="absolute inset-0 bg-brand-dark/20 backdrop-blur-[1px] pointer-events-none" />
+        {/* Custom Match Card */}
+        <div className="glass-panel p-8 rounded-3xl border border-brand-primary/30 flex flex-col items-center justify-between text-center gap-6 shadow-[0_0_35px_rgba(245,158,11,0.05)] group relative overflow-hidden min-h-[280px]">
+          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-brand-accent to-amber-600 opacity-80" />
           
-          <div className="p-4 bg-brand-border/40 text-brand-textMuted rounded-full">
-            <Users className="w-8 h-8 text-brand-textMuted" />
+          <div className="p-4 bg-brand-accent/15 text-brand-accent rounded-full group-hover:scale-115 transition-transform duration-300 shadow-[0_0_20px_rgba(245,158,11,0.15)]">
+            <Users className="w-8 h-8 text-brand-accent" />
           </div>
 
           <div className="flex flex-col gap-2">
-            <h2 className="text-2xl font-black tracking-wide text-brand-textMuted uppercase">Practice AI</h2>
-            <p className="text-xs text-brand-textMuted max-w-[200px] mx-auto leading-relaxed">
-              Test your knowledge against automated bot levels with varying difficulties (Easy, Hard, Legend).
+            <h2 className="text-2xl font-black tracking-wide text-brand-light uppercase">Custom Match</h2>
+            <p className="text-xs text-brand-textMuted max-w-[200px] mx-auto leading-relaxed font-bold">
+              Compete with your friend in survival mode based on health, or apply regional league restrictions!
             </p>
           </div>
 
-          <div className="w-full bg-brand-dark/60 text-brand-textMuted border border-brand-border/40 rounded-2xl py-3.5 text-xs font-black uppercase tracking-widest pointer-events-none flex items-center justify-center gap-1.5">
-            <Lock className="w-3.5 h-3.5" /> Coming Soon
-          </div>
+          {isCustomRoom ? (
+            <div className="w-full flex flex-col gap-2 relative z-30">
+              <div className="bg-brand-accent/10 border border-brand-accent/30 rounded-xl p-2.5 text-center text-xs font-black uppercase text-brand-accent tracking-widest animate-pulse">
+                Room Code: {customRoomCode}
+              </div>
+              <button
+                onClick={handleCopyCode}
+                className="w-full bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl py-2 text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer"
+              >
+                Copy Code
+              </button>
+            </div>
+          ) : (
+            <div className="w-full flex flex-col gap-2 relative z-30">
+              <button
+                onClick={() => setIsCustomModalOpen(true)}
+                className="w-full bg-brand-accent hover:bg-brand-accent/90 text-white font-black uppercase tracking-widest rounded-xl py-2.5 text-xs border-b-4 border-amber-700 active:translate-y-[3px] active:border-b cursor-pointer flex items-center justify-center gap-1.5"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-white animate-pulse" /> Create Room
+              </button>
+              <button
+                onClick={() => setIsJoinModalOpen(true)}
+                className="w-full bg-brand-dark/40 border border-brand-border/40 hover:bg-brand-dark/60 text-brand-light font-black uppercase tracking-widest rounded-xl py-2 text-xs transition-colors cursor-pointer"
+              >
+                Join Room
+              </button>
+            </div>
+          )}
         </div>
 
       </div>
@@ -197,6 +254,149 @@ export default function MainMenu({
           <RefreshCw className="w-3 h-3 animate-spin-slow" /> Active matchmaking server connected
         </span>
       </div>
+      {/* Custom Room Creation Modal */}
+      {isCustomModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-dark/80 backdrop-blur-md p-4 animate-fade-in">
+          <div className="glass-panel p-6 sm:p-8 rounded-3xl border border-brand-primary/30 max-w-md w-full flex flex-col gap-6 shadow-[0_0_50px_rgba(245,158,11,0.2)] animate-scale-in">
+            <div className="text-center">
+              <h3 className="text-xl font-black uppercase tracking-wider text-slate-900 flex items-center justify-center gap-1.5">
+                <Users className="w-5.5 h-5.5 text-brand-accent" /> Setup Custom Match
+              </h3>
+              <p className="text-xs text-brand-textMuted mt-1">Choose the rules to set up the room and invite your friend</p>
+            </div>
+
+            {/* Game Mode Selector */}
+            <div className="flex flex-col gap-2 text-left">
+              <label className="text-xs uppercase tracking-wider font-extrabold text-slate-500">1. Game Mode</label>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setCustomGameMode('classic')}
+                  className={`p-3.5 rounded-xl border text-center flex flex-col items-center gap-1.5 transition-all cursor-pointer ${
+                    customGameMode === 'classic'
+                      ? 'border-brand-primary bg-brand-primary/10 text-brand-primary font-black shadow-[0_0_15px_rgba(34,197,94,0.1)]'
+                      : 'border-brand-border/20 bg-slate-50 text-slate-600 hover:bg-slate-100 font-semibold'
+                  }`}
+                >
+                  <span className="text-sm">Classic</span>
+                  <span className="text-[9px] uppercase tracking-wider opacity-75">First to Score 3 Goals Wins</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCustomGameMode('survival')}
+                  className={`p-3.5 rounded-xl border text-center flex flex-col items-center gap-1.5 transition-all cursor-pointer ${
+                    customGameMode === 'survival'
+                      ? 'border-brand-accent bg-brand-accent/10 text-brand-accent font-black shadow-[0_0_15px_rgba(245,158,11,0.1)]'
+                      : 'border-brand-border/20 bg-slate-50 text-slate-600 hover:bg-slate-100 font-semibold'
+                  }`}
+                >
+                  <span className="text-sm">Health Based (Survival)</span>
+                  <span className="text-[9px] uppercase tracking-wider opacity-75">Survive with 5000 HP</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Region Filter Selector */}
+            <div className="flex flex-col gap-2 text-left">
+              <label className="text-xs uppercase tracking-wider font-extrabold text-slate-500">2. Continent/Region Restriction</label>
+              <div className="grid grid-cols-2 gap-2.5">
+                {[
+                  { value: 'all', label: 'All Teams', desc: 'No restrictions' },
+                  { value: 'europe', label: 'Europe Only', desc: 'Premier League, La Liga, Süper Lig...' },
+                  { value: 'americas', label: 'Americas Only', desc: 'Major League Soccer (MLS)' },
+                  { value: 'asia', label: 'Asia Only', desc: 'Saudi Pro League' }
+                ].map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setCustomRegionFilter(opt.value)}
+                    className={`p-2.5 rounded-lg border text-left flex flex-col gap-0.5 transition-all cursor-pointer ${
+                      customRegionFilter === opt.value
+                        ? 'border-brand-primary bg-brand-primary/10 text-brand-primary font-black shadow-[0_0_12px_rgba(34,197,94,0.1)]'
+                        : 'border-brand-border/20 bg-slate-50 text-slate-600 hover:bg-slate-100 font-semibold'
+                    }`}
+                  >
+                    <span className="text-xs font-bold">{opt.label}</span>
+                    <span className="text-[9px] opacity-75 truncate max-w-full">{opt.desc}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Action buttons */}
+            <div className="flex gap-3">
+              <button
+                onClick={() => setIsCustomModalOpen(false)}
+                className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl py-3 text-xs font-black uppercase tracking-wider transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => {
+                  onCreateCustomRoom(customGameMode, customRegionFilter);
+                  setIsCustomModalOpen(false);
+                }}
+                className="flex-1 bg-brand-primary hover:bg-brand-primary/95 text-white font-black uppercase tracking-widest rounded-xl py-3 text-xs border-b-4 border-emerald-700 active:translate-y-[2px] active:border-b cursor-pointer flex items-center justify-center gap-1.5"
+              >
+                Create Room
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Custom Room Join Modal */}
+      {isJoinModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-dark/80 backdrop-blur-md p-4 animate-fade-in">
+          <div className="glass-panel p-6 sm:p-8 rounded-3xl border border-brand-primary/30 max-w-sm w-full flex flex-col gap-5 shadow-[0_0_50px_rgba(34,197,94,0.2)] animate-scale-in">
+            <div className="text-center">
+              <h3 className="text-xl font-black uppercase tracking-wider text-slate-900 flex items-center justify-center gap-1.5">
+                🔑 Join Room
+              </h3>
+              <p className="text-xs text-brand-textMuted mt-1">Enter the room code created by your friend</p>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <input
+                type="text"
+                value={joinCodeInput}
+                onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
+                placeholder="E.G. AB12C"
+                maxLength={5}
+                className="w-full bg-slate-50 border-2 border-brand-border/30 text-slate-900 rounded-xl px-4 py-3.5 text-center text-lg font-black tracking-widest placeholder:text-slate-400 placeholder:tracking-normal focus:outline-none focus:border-brand-primary transition-all uppercase"
+                autoFocus
+              />
+            </div>
+
+            {/* Action buttons */}
+            <div className="flex gap-3">
+              <button
+                onClick={() => {
+                  setIsJoinModalOpen(false);
+                  setJoinCodeInput("");
+                }}
+                className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl py-3 text-xs font-black uppercase tracking-wider transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => {
+                  if (joinCodeInput.trim().length === 5) {
+                    onJoinCustomRoom(joinCodeInput.trim());
+                    setIsJoinModalOpen(false);
+                    setJoinCodeInput("");
+                  } else {
+                    alert("Room code must be 5 characters long!");
+                  }
+                }}
+                className="flex-1 bg-brand-primary hover:bg-brand-primary/95 text-white font-black uppercase tracking-widest rounded-xl py-3 text-xs border-b-4 border-emerald-700 active:translate-y-[2px] active:border-b cursor-pointer"
+              >
+                Join
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

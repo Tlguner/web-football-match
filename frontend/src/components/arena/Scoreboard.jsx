@@ -1,7 +1,7 @@
 import React from 'react';
 import { Trophy, Users, User } from 'lucide-react';
 
-export default function Scoreboard({ players, selfSocketId }) {
+export default function Scoreboard({ players, selfSocketId, isCustomRoom, customSettings }) {
   // Sort players by score descending
   const sortedPlayers = [...players].sort((a, b) => b.score - a.score);
   const highestScore = sortedPlayers.length > 0 ? sortedPlayers[0].score : 0;
@@ -44,7 +44,7 @@ export default function Scoreboard({ players, selfSocketId }) {
 
                 <div className="flex items-center gap-2">
                   <span className={`text-base font-bold px-2 py-0.5 rounded-lg ${isLeader ? 'text-amber-400 font-extrabold' : 'text-brand-light'}`}>
-                    {player.score} pts
+                    {isCustomRoom && customSettings?.gameMode === 'survival' ? `${player.score} HP` : `${player.score} pts`}
                   </span>
                   {isLeader && (
                     <Trophy className="w-4 h-4 text-amber-400 fill-amber-400/20 animate-bounce" />

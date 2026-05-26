@@ -9,7 +9,7 @@ import {
   UserCheck,
   Flame,
 } from "lucide-react";
-import { fuzzySearch } from "../utils/fuzzy";
+import { fuzzySearch } from "../../utils/fuzzy";
 
 export default function GameBoard({
   team1,
@@ -22,6 +22,9 @@ export default function GameBoard({
   selfSocketId,
   skipVotes,
   matchCount,
+  isCustomRoom,
+  customSettings,
+  players = [],
 }) {
   const [guessInput, setGuessInput] = useState("");
   const [suggestions, setSuggestions] = useState([]);
@@ -125,6 +128,58 @@ export default function GameBoard({
       {/* Background radial glow */}
       <div className="absolute top-0 right-0 w-64 h-64 bg-brand-primary/5 rounded-full blur-[100px] pointer-events-none" />
       <div className="absolute bottom-0 left-0 w-64 h-64 bg-brand-secondary/5 rounded-full blur-[100px] pointer-events-none" />
+
+      {/* Custom Survival Mode Health Bars */}
+      {isCustomRoom && customSettings?.gameMode === "survival" && players.length > 0 && (
+        <div className="w-full flex flex-col gap-3 bg-brand-dark/30 border border-brand-border/40 p-4 rounded-2xl relative z-10 animate-fade-in">
+          <div className="flex justify-between items-center text-[10px] uppercase font-black tracking-widest text-brand-textMuted">
+            <span className="flex items-center gap-1.5 text-rose-400">
+              <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
+              HAYATTA KALMA MODU (SURVIVAL)
+            </span>
+            <span>Maksimum 5000 HP</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {[...players].sort((a, b) => {
+              if (a.id === selfSocketId) return -1;
+              if (b.id === selfSocketId) return 1;
+              return 0;
+            }).map((player) => {
+              const isSelf = player.id === selfSocketId;
+              const hpPercent = Math.max(0, Math.min(100, (player.score / 5000) * 100));
+              
+              let barColor = "bg-gradient-to-r from-emerald-500 to-teal-400 shadow-[0_0_12px_rgba(16,185,129,0.4)]";
+              let textColor = "text-emerald-400";
+              if (hpPercent <= 20) {
+                barColor = "bg-gradient-to-r from-rose-600 to-red-500 shadow-[0_0_12px_rgba(239,68,68,0.6)] animate-pulse";
+                textColor = "text-rose-400 animate-pulse";
+              } else if (hpPercent <= 50) {
+                barColor = "bg-gradient-to-r from-amber-500 to-orange-400 shadow-[0_0_12px_rgba(245,158,11,0.4)]";
+                textColor = "text-amber-400";
+              }
+
+              return (
+                <div key={player.id} className="flex flex-col gap-1.5">
+                  <div className="flex justify-between items-center text-xs">
+                    <span className={`font-bold truncate max-w-[120px] sm:max-w-[150px] ${isSelf ? 'text-brand-primary' : 'text-slate-200'}`}>
+                      {player.name} {isSelf && <span className="text-[9px] bg-brand-primary/20 text-brand-primary px-1 py-0.2 rounded ml-1 font-bold">SEN</span>}
+                    </span>
+                    <span className={`font-black tracking-wide ${textColor}`}>
+                      {player.score} HP
+                    </span>
+                  </div>
+                  <div className="w-full bg-brand-dark/60 h-3 rounded-full overflow-hidden border border-brand-border/40 p-0.5">
+                    <div 
+                      className={`h-full rounded-full transition-all duration-1000 ease-out ${barColor}`}
+                      style={{ width: `${hpPercent}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Round Active Gameplay Screen */}
       {!roundResult ? (
