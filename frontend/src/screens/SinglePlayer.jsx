@@ -562,19 +562,27 @@ export default function SinglePlayer({ user, isGuestSession, onBack }) {
             )}
           </div>
 
-          <div className="flex flex-col sm:flex-row gap-3 w-full mt-4">
+          <div className="flex flex-col gap-3 w-full mt-4">
             <button
               onClick={() => startGame(difficulty)}
-              className="flex-1 bg-brand-primary hover:bg-brand-primary/95 text-white text-xs font-black uppercase tracking-widest py-3.5 rounded-xl border-b-4 border-emerald-700 active:translate-y-[2px] active:border-b transition-all flex items-center justify-center gap-2 cursor-pointer shadow-md"
+              className="w-full bg-brand-primary hover:bg-brand-primary/95 text-white text-xs font-black uppercase tracking-widest py-3.5 rounded-xl border-b-4 border-emerald-700 active:translate-y-[2px] active:border-b transition-all flex items-center justify-center gap-2 cursor-pointer shadow-md"
             >
               <RotateCcw className="w-3.5 h-3.5" /> Play Again
             </button>
-            <button
-              onClick={() => setGameState("MODE_SELECT")}
-              className="flex-1 bg-brand-dark/50 border border-brand-border/40 hover:bg-brand-dark text-brand-light text-xs font-black uppercase tracking-widest py-3.5 rounded-xl transition-all cursor-pointer hover:border-brand-primary/30"
-            >
-              Change Difficulty
-            </button>
+            <div className="flex flex-col sm:flex-row gap-3 w-full">
+              <button
+                onClick={() => setGameState("MODE_SELECT")}
+                className="flex-1 bg-brand-dark/50 border border-brand-border/40 hover:bg-brand-dark text-brand-light text-xs font-black uppercase tracking-widest py-3 rounded-xl transition-all cursor-pointer hover:border-brand-primary/30"
+              >
+                Change Difficulty
+              </button>
+              <button
+                onClick={onBack}
+                className="flex-1 bg-brand-dark/50 border border-brand-border/40 hover:bg-rose-500/10 hover:border-rose-500/30 text-brand-textMuted hover:text-rose-450 text-xs font-black uppercase tracking-widest py-3 rounded-xl transition-all cursor-pointer"
+              >
+                Back to Menu
+              </button>
+            </div>
           </div>
         </div>
       )}

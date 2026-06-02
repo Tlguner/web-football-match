@@ -385,16 +385,28 @@ router.post("/google", async (req, res) => {
   }
 });
 
+// Simple in-memory cache variables for the leaderboard
+let cachedLeaderboard = null;
+let leaderboardCacheTime = 0;
+
 /**
  * GET /api/auth/leaderboard
  * Returns the top 10 registered players sorted by MMR descending.
+ * Caches database queries for 30 seconds in memory to reduce server stress.
  */
 router.get("/leaderboard", async (req, res) => {
+  const now = Date.now();
+  if (cachedLeaderboard && (now - leaderboardCacheTime < 30 * 1000)) {
+    return res.json(cachedLeaderboard);
+  }
+
   try {
     const database = await db.getDB();
     const rows = await database.all(
       "SELECT username, mmr, league, wins, losses FROM users ORDER BY mmr DESC LIMIT 10"
     );
+    cachedLeaderboard = rows;
+    leaderboardCacheTime = now;
     return res.json(rows);
   } catch (err) {
     console.error("[Leaderboard] Error fetching rankings:", err);

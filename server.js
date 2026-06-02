@@ -27,6 +27,7 @@ const http = require('http');
 const { Server } = require('socket.io');
 const cookieParser = require('cookie-parser');
 const jwt = require('jsonwebtoken');
+const rateLimit = require('express-rate-limit');
 const db = require('./db/db');
 const authRoutes = require('./db/authRoutes');
 const gameRoutes = require('./db/gameRoutes');
@@ -41,14 +42,47 @@ const io = new Server(server, {
   }
 });
 
+// Rate limiters to protect routes against Brute Force & Denial of Service attacks
+const authLimiter = rateLimit({
+  windowMs: 1 * 60 * 1000, // 1 minute
+  max: 5,                  // Limit each IP to 5 requests per minute
+  message: { error: "Too many authentication attempts. Please try again after 1 minute." },
+  standardHeaders: true,
+  legacyHeaders: false
+});
+
+const gameplayLimiter = rateLimit({
+  windowMs: 1 * 60 * 1000, // 1 minute
+  max: 30,                 // Limit each IP to 30 requests per minute
+  message: { error: "Too many requests. Please slow down gameplay queries." },
+  standardHeaders: true,
+  legacyHeaders: false
+});
+
 // Parsers for JSON requests and secure cookies
 app.use(express.json());
 app.use(cookieParser());
 
-// Mount authentication API
+// Expose lightweight Health Check endpoint for automated recovery (PaaS polling)
+app.get('/api/health', async (req, res) => {
+  try {
+    const database = await db.getDB();
+    // Run quick lightweight query to check SQLite integrity
+    await database.get("SELECT 1");
+    return res.status(200).json({ status: "healthy", database: "connected" });
+  } catch (err) {
+    console.error("[Health Check Failure]:", err);
+    return res.status(500).json({ status: "unhealthy", error: err.message });
+  }
+});
+
+// Mount authentication API (with Auth limiters on login/register routes)
+app.use('/api/auth/login', authLimiter);
+app.use('/api/auth/register', authLimiter);
 app.use('/api/auth', authRoutes);
 
-// Mount gameplay API
+// Mount gameplay API (with gameplay rate limiting on trivia question queries)
+app.use('/api/game/singleplayer/question', gameplayLimiter);
 app.use('/api/game', gameRoutes);
 
 // Serve static assets from 'public' directory
@@ -260,6 +294,26 @@ function createRankedRoom(p1Id, p2Id) {
 
 
 io.on('connection', async (socket) => {
+  // Rate limiting for socket actions (Security measure: Max 10 actions per second)
+  socket.actionCount = 0;
+  socket.lastActionReset = Date.now();
+
+  socket.use((packet, next) => {
+    const now = Date.now();
+    if (now - socket.lastActionReset > 1000) {
+      socket.actionCount = 0;
+      socket.lastActionReset = now;
+    }
+    socket.actionCount++;
+    if (socket.actionCount > 10) {
+      console.warn(`[Socket Security] Disconnecting socket ${socket.id} (${socket.username || 'Guest'}) for exceeding 10 game actions per second.`);
+      socket.emit('error', 'Rate limit exceeded. Connection terminated.');
+      socket.disconnect(true);
+      return;
+    }
+    next();
+  });
+
   // Use verified database username (or assigned Guest name) from handshake
   players[socket.id] = socket.username;
 
