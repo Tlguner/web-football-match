@@ -135,6 +135,7 @@ router.post("/login", async (req, res) => {
       league: user.league,
       wins: user.wins,
       losses: user.losses,
+      singleplayer_highscore: user.singleplayer_highscore || 0,
     });
   } catch (err) {
     console.error("Error during login:", err);
@@ -163,7 +164,7 @@ router.get("/me", authenticateToken, async (req, res) => {
   try {
     const database = await db.getDB();
     const user = await database.get(
-      "SELECT id, username, email, avatar_url, mmr, league, wins, losses, created_at FROM users WHERE id = ?",
+      "SELECT id, username, email, avatar_url, mmr, league, wins, losses, singleplayer_highscore, created_at FROM users WHERE id = ?",
       [req.user.id]
     );
 
@@ -376,6 +377,7 @@ router.post("/google", async (req, res) => {
       league: user.league,
       wins: user.wins,
       losses: user.losses,
+      singleplayer_highscore: user.singleplayer_highscore || 0,
     });
   } catch (err) {
     console.error("[Google Auth] Error during Google login:", err);

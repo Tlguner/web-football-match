@@ -29,6 +29,7 @@ const cookieParser = require('cookie-parser');
 const jwt = require('jsonwebtoken');
 const db = require('./db/db');
 const authRoutes = require('./db/authRoutes');
+const gameRoutes = require('./db/gameRoutes');
 const { JWT_SECRET } = require('./db/authMiddleware');
 
 const app = express();
@@ -46,6 +47,9 @@ app.use(cookieParser());
 
 // Mount authentication API
 app.use('/api/auth', authRoutes);
+
+// Mount gameplay API
+app.use('/api/game', gameRoutes);
 
 // Serve static assets from 'public' directory
 app.use(express.static('public'));

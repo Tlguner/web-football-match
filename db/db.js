@@ -49,41 +49,52 @@ async function getDB() {
         await dbConnection.run("ALTER TABLE users ADD COLUMN reset_token_expires DATETIME;");
         console.log("[Migration] Added 'reset_token_expires' column to 'users' table.");
       }
+      if (!columnNames.includes("singleplayer_highscore")) {
+        await dbConnection.run("ALTER TABLE users ADD COLUMN singleplayer_highscore INTEGER DEFAULT 0;");
+        console.log("[Migration] Added 'singleplayer_highscore' column to 'users' table.");
+      }
 
       // Automatically migrate team leagues to precise categories
       const sampleTeam = await dbConnection.get("SELECT league FROM teams LIMIT 1;");
       if (sampleTeam && sampleTeam.league === "Professional Football League") {
         console.log("[Migration] Converting team leagues to professional specific categories...");
         const teams = await dbConnection.all("SELECT id, name FROM teams;");
-        for (const t of teams) {
-          let league = "Other";
-          const tn = t.name.toLowerCase();
-          
-          if (["manchester united", "manchester city", "chelsea", "liverpool", "arsenal", "tottenham hotspur", "aston villa", "west ham united", "everton", "leicester city", "newcastle united", "fulham", "brentford", "brighton & hove albion", "southampton", "stroke city", "sunderland", "hull city", "crystal palace"].some(kw => tn.includes(kw))) {
-            league = "English Premier League";
-          } else if (["real madrid", "barcelona", "atletico madrid", "sevilla", "real sociedad", "valencia", "villareal", "girona", "real betis", "athletic bilbao", "malaga", "zaragoza", "osasuna", "deportivo la coruna", "rayo vallecano"].some(kw => tn.includes(kw))) {
-            league = "Spanish La Liga";
-          } else if (["juventus", "ac milan", "inter milan", "roma", "napoli", "lazio", "fiorentina", "atalanta", "palermo", "udinese", "verona", "sampdoria", "bologna", "genoa", "como"].some(kw => tn.includes(kw))) {
-            league = "Italian Serie A";
-          } else if (["bayern munich", "borussia dortmund", "bayer leverkusen", "rb leipzig", "schalke 04", "werder bremen", "wolfsburg", "borussia monchengladbach", "hoffenheim", "vfb stuttgart", "vfl bochum"].some(kw => tn.includes(kw))) {
-            league = "German Bundesliga";
-          } else if (["paris saint-germain", "monaco", "lille", "lyon", "marseille", "rennes", "saint-etienne", "bordeaux", "metz", "grenoble", "tours", "istres"].some(kw => tn.includes(kw))) {
-            league = "French Ligue 1";
-          } else if (["al nassr", "al hilal", "al ittihad", "al ahli", "al ettifaq", "al shabab", "al jazira", "al qadsiah"].some(kw => tn.includes(kw))) {
-            league = "Saudi Pro League";
-          } else if (["inter miami", "la galaxy", "orlando city", "los angeles fc", "toronto fc", "chicago fire", "new york city fc", "new york red bulls", "houston dynamo", "d.c. united", "vancouver whitecaps"].some(kw => tn.includes(kw))) {
-            league = "Major League Soccer (MLS)";
-          } else if (["ajax", "psv eindhoven", "feyenoord", "willem ii", "groningen", "heerenveen", "vitesse", "twente"].some(kw => tn.includes(kw))) {
-            league = "Dutch Eredivisie";
-          } else if (["benfica", "porto", "sporting cp", "rio ave", "braga", "gil vicente"].some(kw => tn.includes(kw))) {
-            league = "Portuguese Primeira Liga";
-          } else if (["galatasaray", "fenerbahce", "besiktas", "trabzonspor", "bursaspor", "adanaspor", "basaksehir", "antalyaspor", "konyaspor", "sivasspor", "alanyaspor", "ankaragucu", "genclerbirligi", "goztepe", "rize"].some(kw => tn.includes(kw))) {
-            league = "Turkish Süper Lig";
+        await dbConnection.run("BEGIN TRANSACTION;");
+        try {
+          for (const t of teams) {
+            let league = "Other";
+            const tn = t.name.toLowerCase();
+            
+            if (["manchester united", "manchester city", "chelsea", "liverpool", "arsenal", "tottenham hotspur", "aston villa", "west ham united", "everton", "leicester city", "newcastle united", "fulham", "brentford", "brighton & hove albion", "southampton", "stroke city", "sunderland", "hull city", "crystal palace"].some(kw => tn.includes(kw))) {
+              league = "English Premier League";
+            } else if (["real madrid", "barcelona", "atletico madrid", "sevilla", "real sociedad", "valencia", "villareal", "girona", "real betis", "athletic bilbao", "malaga", "zaragoza", "osasuna", "deportivo la coruna", "rayo vallecano"].some(kw => tn.includes(kw))) {
+              league = "Spanish La Liga";
+            } else if (["juventus", "ac milan", "inter milan", "roma", "napoli", "lazio", "fiorentina", "atalanta", "palermo", "udinese", "verona", "sampdoria", "bologna", "genoa", "como"].some(kw => tn.includes(kw))) {
+              league = "Italian Serie A";
+            } else if (["bayern munich", "borussia dortmund", "bayer leverkusen", "rb leipzig", "schalke 04", "werder bremen", "wolfsburg", "borussia monchengladbach", "hoffenheim", "vfb stuttgart", "vfl bochum"].some(kw => tn.includes(kw))) {
+              league = "German Bundesliga";
+            } else if (["paris saint-germain", "monaco", "lille", "lyon", "marseille", "rennes", "saint-etienne", "bordeaux", "metz", "grenoble", "tours", "istres"].some(kw => tn.includes(kw))) {
+              league = "French Ligue 1";
+            } else if (["al nassr", "al hilal", "al ittihad", "al ahli", "al ettifaq", "al shabab", "al jazira", "al qadsiah"].some(kw => tn.includes(kw))) {
+              league = "Saudi Pro League";
+            } else if (["inter miami", "la galaxy", "orlando city", "los angeles fc", "toronto fc", "chicago fire", "new york city fc", "new york red bulls", "houston dynamo", "d.c. united", "vancouver whitecaps"].some(kw => tn.includes(kw))) {
+              league = "Major League Soccer (MLS)";
+            } else if (["ajax", "psv eindhoven", "feyenoord", "willem ii", "groningen", "heerenveen", "vitesse", "twente"].some(kw => tn.includes(kw))) {
+              league = "Dutch Eredivisie";
+            } else if (["benfica", "porto", "sporting cp", "rio ave", "braga", "gil vicente"].some(kw => tn.includes(kw))) {
+              league = "Portuguese Primeira Liga";
+            } else if (["galatasaray", "fenerbahce", "besiktas", "trabzonspor", "bursaspor", "adanaspor", "basaksehir", "antalyaspor", "konyaspor", "sivasspor", "alanyaspor", "ankaragucu", "genclerbirligi", "goztepe", "rize"].some(kw => tn.includes(kw))) {
+              league = "Turkish Süper Lig";
+            }
+            
+            await dbConnection.run("UPDATE teams SET league = ? WHERE id = ?;", [league, t.id]);
           }
-          
-          await dbConnection.run("UPDATE teams SET league = ? WHERE id = ?;", [league, t.id]);
+          await dbConnection.run("COMMIT;");
+          console.log("[Migration] Team leagues updated successfully!");
+        } catch (err) {
+          await dbConnection.run("ROLLBACK;");
+          throw err;
         }
-        console.log("[Migration] Team leagues updated successfully!");
       }
     } catch (err) {
       console.error("[Migration] Error running users table schema migrations:", err);

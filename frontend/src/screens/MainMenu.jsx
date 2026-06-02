@@ -60,15 +60,25 @@ export default function MainMenu({
   const [customGameMode, setCustomGameMode] = useState("classic"); // 'classic' or 'survival'
   const [customRegionFilter, setCustomRegionFilter] = useState("all"); // 'all', 'europe', 'americas', 'asia'
   const [joinCodeInput, setJoinCodeInput] = useState("");
+  const [copied, setCopied] = useState(false);
 
   const handleCopyCode = () => {
     const code = customRoomCode;
+    const performCopy = () => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    };
+
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(code)
-        .then(() => alert("Room code copied!"))
-        .catch(() => fallbackCopy(code));
+        .then(performCopy)
+        .catch(() => {
+          fallbackCopy(code);
+          performCopy();
+        });
     } else {
       fallbackCopy(code);
+      performCopy();
     }
   };
 
@@ -83,10 +93,8 @@ export default function MainMenu({
     textArea.select();
     try {
       document.execCommand('copy');
-      alert("Room code copied!");
     } catch (err) {
       console.error("Copy failed:", err);
-      alert("Room Code: " + code);
     }
     document.body.removeChild(textArea);
   };
@@ -96,11 +104,42 @@ export default function MainMenu({
 
 
       {/* Lower Grid: Mode Selection Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
         
+        {/* Single Player Card */}
+        <div className="glass-panel p-8 rounded-3xl border border-brand-primary/30 flex flex-col items-center justify-between text-center gap-6 shadow-[0_0_35px_rgba(34,197,94,0.05)] group relative overflow-hidden min-h-[280px]">
+          
+          <div className="p-4 bg-brand-primary/10 text-brand-primary rounded-full group-hover:scale-115 transition-transform duration-300 shadow-[0_0_20px_rgba(16,185,129,0.15)]">
+            <Sparkles className="w-8 h-8 text-brand-primary fill-brand-primary/10 animate-pulse" />
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <h2 className="text-2xl font-black tracking-wide text-brand-light uppercase">Single Player</h2>
+            <p className="text-xs text-brand-textMuted max-w-[200px] mx-auto leading-relaxed font-bold">
+              Test your knowledge offline! Climb streaks, answer trivia, and beat your personal best.
+            </p>
+            {(() => {
+              const localBest = localStorage.getItem("crossteam_singleplayer_highscore") || 0;
+              const bestScore = isGuestSession ? localBest : (user?.singleplayer_highscore || 0);
+              return (
+                <div className="mt-1 bg-brand-primary/5 border border-brand-primary/20 rounded-xl py-1 px-3 inline-block mx-auto">
+                  <span className="text-[9px] uppercase font-bold text-brand-textMuted tracking-wider mr-1.5 font-sans">Personal Best:</span>
+                  <span className="text-xs font-black text-brand-primary font-mono">{bestScore}</span>
+                </div>
+              );
+            })()}
+          </div>
+
+          <button
+            onClick={() => setScreen("SINGLEPLAYER")}
+            className="w-full btn-neon-primary rounded-2xl py-3.5 text-xs font-black uppercase tracking-widest transition-all duration-300 shadow-[0_4px_20px_rgba(16,185,129,0.25)] active:translate-y-[1px] relative z-30 flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            Play Single Player!
+          </button>
+        </div>
+
         {/* Quick Match Card (Main Action) */}
         <div className="glass-panel p-8 rounded-3xl border border-brand-primary/30 flex flex-col items-center justify-between text-center gap-6 shadow-[0_0_35px_rgba(0,255,135,0.08)] group relative overflow-hidden min-h-[280px]">
-          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-brand-primary to-brand-secondary opacity-80" />
           
           <div className="p-4 bg-brand-primary/10 text-brand-primary rounded-full group-hover:scale-115 transition-transform duration-300 shadow-[0_0_20px_rgba(0,255,135,0.15)]">
             <Play className="w-8 h-8 fill-brand-primary/20 text-brand-primary" />
@@ -202,7 +241,6 @@ export default function MainMenu({
 
         {/* Custom Match Card */}
         <div className="glass-panel p-8 rounded-3xl border border-brand-primary/30 flex flex-col items-center justify-between text-center gap-6 shadow-[0_0_35px_rgba(245,158,11,0.05)] group relative overflow-hidden min-h-[280px]">
-          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-brand-accent to-amber-600 opacity-80" />
           
           <div className="p-4 bg-brand-accent/15 text-brand-accent rounded-full group-hover:scale-115 transition-transform duration-300 shadow-[0_0_20px_rgba(245,158,11,0.15)]">
             <Users className="w-8 h-8 text-brand-accent" />
@@ -217,14 +255,26 @@ export default function MainMenu({
 
           {isCustomRoom ? (
             <div className="w-full flex flex-col gap-2 relative z-30">
-              <div className="bg-brand-accent/10 border border-brand-accent/30 rounded-xl p-2.5 text-center text-xs font-black uppercase text-brand-accent tracking-widest animate-pulse">
-                Room Code: {customRoomCode}
-              </div>
               <button
                 onClick={handleCopyCode}
-                className="w-full bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl py-2 text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer"
+                className="w-full bg-brand-accent/10 hover:bg-brand-accent/20 border border-brand-accent/30 hover:border-brand-accent/50 rounded-xl p-2.5 text-center text-xs font-black uppercase text-brand-accent tracking-widest cursor-pointer transition-all duration-300 hover:scale-105 active:scale-95 shadow-sm hover:shadow-[0_0_15px_rgba(245,158,11,0.15)] flex items-center justify-center gap-1.5"
+                title="Click to copy room code"
               >
-                Copy Code
+                {copied ? (
+                  <span className="text-emerald-400 animate-pulse">Code Copied! ✓</span>
+                ) : (
+                  <span>Room Code: {customRoomCode}</span>
+                )}
+              </button>
+              <button
+                onClick={handleCopyCode}
+                className={`w-full rounded-xl py-2 text-[10px] font-black uppercase tracking-wider transition-all duration-300 cursor-pointer hover:scale-105 active:scale-95 shadow-sm ${
+                  copied
+                    ? "bg-emerald-500 hover:bg-emerald-600 text-white shadow-[0_0_12px_rgba(16,185,129,0.2)]"
+                    : "bg-slate-100 hover:bg-slate-200 text-slate-800"
+                }`}
+              >
+                {copied ? "Copied!" : "Copy Code"}
               </button>
             </div>
           ) : (

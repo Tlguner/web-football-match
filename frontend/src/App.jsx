@@ -5,6 +5,7 @@ import MainMenu from "./screens/MainMenu";
 import GameArena from "./screens/GameArena";
 import AuthScreen from "./screens/AuthScreen";
 import LeaderboardScreen from "./screens/LeaderboardScreen";
+import SinglePlayer from "./screens/SinglePlayer";
 import useArenaSocket from "./hooks/useArenaSocket";
 import ProfileDetail from "./components/profileDetail";
 import "./App.css";
@@ -134,6 +135,8 @@ export default function App() {
       if (path !== "/leaderboard") navigate("/leaderboard");
     } else if (screen === "PROFILE") {
       if (path !== "/profile") navigate("/profile");
+    } else if (screen === "SINGLEPLAYER") {
+      if (path !== "/singleplayer") navigate("/singleplayer");
     } else if (screen === "ARENA") {
       if (path !== "/arena") navigate("/arena");
     }
@@ -162,6 +165,8 @@ export default function App() {
       setScreen("LEADERBOARD");
     } else if (path === "/profile") {
       setScreen("PROFILE");
+    } else if (path === "/singleplayer") {
+      setScreen("SINGLEPLAYER");
     } else if (path === "/arena") {
       // Pinpoint Route Protection: Direct address bar access to /arena is blocked if there's no active game session
       if (screen !== "ARENA" && !gameState.active) {
@@ -623,6 +628,13 @@ export default function App() {
           />
         } />
         <Route path="/leaderboard" element={<LeaderboardScreen onBack={() => setScreen("MENU")} />} />
+        <Route path="/singleplayer" element={
+          <SinglePlayer
+            user={user}
+            isGuestSession={isGuestSession}
+            onBack={() => setScreen("MENU")}
+          />
+        } />
         <Route path="/profile" element={
           <ProfileDetail
             selfName={selfName}
