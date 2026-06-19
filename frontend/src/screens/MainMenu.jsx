@@ -59,6 +59,10 @@ export default function MainMenu({
   const [isJoinModalOpen, setIsJoinModalOpen] = useState(false);
   const [customGameMode, setCustomGameMode] = useState("classic"); // 'classic' or 'survival'
   const [customRegionFilter, setCustomRegionFilter] = useState("all"); // 'all', 'europe', 'americas', 'asia'
+  const [customDifficulty, setCustomDifficulty] = useState("all"); // 'all', 'famous', 'elite'
+  const [customTimeLimit, setCustomTimeLimit] = useState(30); // 15, 30, 60
+  const [customTargetScore, setCustomTargetScore] = useState(3); // 1, 3, 5
+  const [customStartingHP, setCustomStartingHP] = useState(5000); // 2000, 5000, 10000
   const [joinCodeInput, setJoinCodeInput] = useState("");
   const [copied, setCopied] = useState(false);
 
@@ -307,7 +311,7 @@ export default function MainMenu({
       {/* Custom Room Creation Modal */}
       {isCustomModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-dark/80 backdrop-blur-md p-4 animate-fade-in">
-          <div className="glass-panel p-6 sm:p-8 rounded-3xl border border-brand-primary/30 max-w-md w-full flex flex-col gap-6 shadow-[0_0_50px_rgba(245,158,11,0.2)] animate-scale-in">
+          <div className="glass-panel p-6 sm:p-8 rounded-3xl border border-brand-primary/30 max-w-md w-full flex flex-col gap-5 shadow-2xl overflow-y-auto max-h-[90vh] animate-scale-in">
             <div className="text-center">
               <h3 className="text-xl font-black uppercase tracking-wider text-slate-900 flex items-center justify-center gap-1.5">
                 <Users className="w-5.5 h-5.5 text-brand-accent" /> Setup Custom Match
@@ -322,26 +326,26 @@ export default function MainMenu({
                 <button
                   type="button"
                   onClick={() => setCustomGameMode('classic')}
-                  className={`p-3.5 rounded-xl border text-center flex flex-col items-center gap-1.5 transition-all cursor-pointer ${
+                  className={`p-3 rounded-xl border text-center flex flex-col items-center gap-1 transition-all cursor-pointer ${
                     customGameMode === 'classic'
                       ? 'border-brand-primary bg-brand-primary/10 text-brand-primary font-black shadow-[0_0_15px_rgba(34,197,94,0.1)]'
                       : 'border-brand-border/20 bg-slate-50 text-slate-600 hover:bg-slate-100 font-semibold'
                   }`}
                 >
                   <span className="text-sm">Classic</span>
-                  <span className="text-[9px] uppercase tracking-wider opacity-75">First to Score 3 Goals Wins</span>
+                  <span className="text-[9px] uppercase tracking-wider opacity-75">First to Score Goals</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setCustomGameMode('survival')}
-                  className={`p-3.5 rounded-xl border text-center flex flex-col items-center gap-1.5 transition-all cursor-pointer ${
+                  className={`p-3 rounded-xl border text-center flex flex-col items-center gap-1 transition-all cursor-pointer ${
                     customGameMode === 'survival'
-                      ? 'border-brand-accent bg-brand-accent/10 text-brand-accent font-black shadow-[0_0_15px_rgba(245,158,11,0.1)]'
+                      ? 'border-brand-primary bg-brand-primary/10 text-brand-primary font-black shadow-[0_0_15px_rgba(34,197,94,0.1)]'
                       : 'border-brand-border/20 bg-slate-50 text-slate-600 hover:bg-slate-100 font-semibold'
                   }`}
                 >
                   <span className="text-sm">Health Based (Survival)</span>
-                  <span className="text-[9px] uppercase tracking-wider opacity-75">Survive with 5000 HP</span>
+                  <span className="text-[9px] uppercase tracking-wider opacity-75">Survive with HP</span>
                 </button>
               </div>
             </div>
@@ -349,7 +353,7 @@ export default function MainMenu({
             {/* Region Filter Selector */}
             <div className="flex flex-col gap-2 text-left">
               <label className="text-xs uppercase tracking-wider font-extrabold text-slate-500">2. Continent/Region Restriction</label>
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-2 gap-2">
                 {[
                   { value: 'all', label: 'All Teams', desc: 'No restrictions' },
                   { value: 'europe', label: 'Europe Only', desc: 'Premier League, La Liga, Süper Lig...' },
@@ -360,7 +364,7 @@ export default function MainMenu({
                     key={opt.value}
                     type="button"
                     onClick={() => setCustomRegionFilter(opt.value)}
-                    className={`p-2.5 rounded-lg border text-left flex flex-col gap-0.5 transition-all cursor-pointer ${
+                    className={`p-2 rounded-lg border text-left flex flex-col gap-0.5 transition-all cursor-pointer ${
                       customRegionFilter === opt.value
                         ? 'border-brand-primary bg-brand-primary/10 text-brand-primary font-black shadow-[0_0_12px_rgba(34,197,94,0.1)]'
                         : 'border-brand-border/20 bg-slate-50 text-slate-600 hover:bg-slate-100 font-semibold'
@@ -373,8 +377,113 @@ export default function MainMenu({
               </div>
             </div>
 
+            {/* Player Difficulty Filter */}
+            <div className="flex flex-col gap-2 text-left">
+              <label className="text-xs uppercase tracking-wider font-extrabold text-slate-500">3. Player Selection Pool</label>
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  { value: 'all', label: 'All Players', desc: 'No limits' },
+                  { value: 'famous', label: 'Famous Only', desc: 'Peak ≥ €10M' },
+                  { value: 'elite', label: 'Elite Only', desc: 'Peak ≥ €30M' }
+                ].map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setCustomDifficulty(opt.value)}
+                    className={`p-2 rounded-lg border text-center flex flex-col gap-0.5 transition-all cursor-pointer ${
+                      customDifficulty === opt.value
+                        ? 'border-brand-primary bg-brand-primary/10 text-brand-primary font-black shadow-[0_0_12px_rgba(34,197,94,0.1)]'
+                        : 'border-brand-border/20 bg-slate-50 text-slate-600 hover:bg-slate-100 font-semibold'
+                    }`}
+                  >
+                    <span className="text-xs font-bold">{opt.label}</span>
+                    <span className="text-[8px] opacity-75 truncate max-w-full">{opt.desc}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Time Limit Selector */}
+            <div className="flex flex-col gap-2 text-left">
+              <label className="text-xs uppercase tracking-wider font-extrabold text-slate-500">4. Round Timer Limit</label>
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  { value: 15, label: '15s', desc: 'Fast Match' },
+                  { value: 30, label: '30s', desc: 'Standard' },
+                  { value: 60, label: '60s', desc: 'Relaxed' }
+                ].map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setCustomTimeLimit(opt.value)}
+                    className={`p-2 rounded-lg border text-center flex flex-col gap-0.5 transition-all cursor-pointer ${
+                      customTimeLimit === opt.value
+                        ? 'border-brand-primary bg-brand-primary/10 text-brand-primary font-black shadow-[0_0_12px_rgba(34,197,94,0.1)]'
+                        : 'border-brand-border/20 bg-slate-50 text-slate-600 hover:bg-slate-100 font-semibold'
+                    }`}
+                  >
+                    <span className="text-xs font-bold">{opt.label}</span>
+                    <span className="text-[8px] opacity-75 truncate max-w-full">{opt.desc}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Dynamic Game Length Settings */}
+            {customGameMode === 'classic' ? (
+              <div className="flex flex-col gap-2 text-left">
+                <label className="text-xs uppercase tracking-wider font-extrabold text-slate-500">5. Target Score (Goals)</label>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { value: 1, label: '1 Goal', desc: 'Sudden Death' },
+                    { value: 3, label: '3 Goals', desc: 'Standard' },
+                    { value: 5, label: '5 Goals', desc: 'Extended' }
+                  ].map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setCustomTargetScore(opt.value)}
+                      className={`p-2 rounded-lg border text-center flex flex-col gap-0.5 transition-all cursor-pointer ${
+                        customTargetScore === opt.value
+                          ? 'border-brand-primary bg-brand-primary/10 text-brand-primary font-black shadow-[0_0_12px_rgba(34,197,94,0.1)]'
+                          : 'border-brand-border/20 bg-slate-50 text-slate-600 hover:bg-slate-100 font-semibold'
+                      }`}
+                    >
+                      <span className="text-xs font-bold">{opt.label}</span>
+                      <span className="text-[8px] opacity-75 truncate max-w-full">{opt.desc}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2 text-left">
+                <label className="text-xs uppercase tracking-wider font-extrabold text-slate-500">5. Starting Health (HP)</label>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { value: 2000, label: '2000 HP', desc: 'Quick Game' },
+                    { value: 5000, label: '5000 HP', desc: 'Standard' },
+                    { value: 10000, label: '10000 HP', desc: 'Hardcore Survival' }
+                  ].map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setCustomStartingHP(opt.value)}
+                      className={`p-2 rounded-lg border text-center flex flex-col gap-0.5 transition-all cursor-pointer ${
+                        customStartingHP === opt.value
+                          ? 'border-brand-primary bg-brand-primary/10 text-brand-primary font-black shadow-[0_0_12px_rgba(34,197,94,0.1)]'
+                          : 'border-brand-border/20 bg-slate-50 text-slate-600 hover:bg-slate-100 font-semibold'
+                      }`}
+                    >
+                      <span className="text-xs font-bold">{opt.label}</span>
+                      <span className="text-[8px] opacity-75 truncate max-w-full">{opt.desc}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Action buttons */}
-            <div className="flex gap-3">
+            <div className="flex gap-3 mt-2">
               <button
                 onClick={() => setIsCustomModalOpen(false)}
                 className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl py-3 text-xs font-black uppercase tracking-wider transition-colors cursor-pointer"
@@ -383,7 +492,14 @@ export default function MainMenu({
               </button>
               <button
                 onClick={() => {
-                  onCreateCustomRoom(customGameMode, customRegionFilter);
+                  onCreateCustomRoom(
+                    customGameMode,
+                    customRegionFilter,
+                    customDifficulty,
+                    customStartingHP,
+                    customTargetScore,
+                    customTimeLimit
+                  );
                   setIsCustomModalOpen(false);
                 }}
                 className="flex-1 bg-brand-primary hover:bg-brand-primary/95 text-white font-black uppercase tracking-widest rounded-xl py-3 text-xs border-b-4 border-emerald-700 active:translate-y-[2px] active:border-b cursor-pointer flex items-center justify-center gap-1.5"

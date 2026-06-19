@@ -11,6 +11,17 @@ import {
 } from "lucide-react";
 import { fuzzySearch } from "../../utils/fuzzy";
 
+const formatMarketValue = (value) => {
+  if (value === undefined || value === null || value === 0)
+    return "€0 (Obscure)";
+  if (value >= 1000000) {
+    return `€${(value / 1000000).toFixed(1)}M`;
+  } else if (value >= 1000) {
+    return `€${(value / 1000).toFixed(0)}K`;
+  }
+  return `€${value}`;
+};
+
 export default function GameBoard({
   team1,
   team2,
@@ -122,64 +133,89 @@ export default function GameBoard({
   const isPanicMode = timerSeconds <= 10;
 
   return (
-    <div className={`glass-panel p-8 rounded-3xl max-w-2xl w-full flex flex-col gap-8 shadow-2xl relative animate-scale-in transition-all duration-300 ease-out ${
-      hasSuggestions ? "mb-32 lg:mb-12" : ""
-    }`}>
+    <div
+      className={`glass-panel p-8 rounded-3xl max-w-2xl w-full flex flex-col gap-8 shadow-2xl relative animate-scale-in transition-all duration-300 ease-out ${
+        hasSuggestions ? "mb-32 lg:mb-12" : ""
+      }`}
+    >
       {/* Background radial glow */}
       <div className="absolute top-0 right-0 w-64 h-64 bg-brand-primary/5 rounded-full blur-[100px] pointer-events-none" />
       <div className="absolute bottom-0 left-0 w-64 h-64 bg-brand-secondary/5 rounded-full blur-[100px] pointer-events-none" />
 
       {/* Custom Survival Mode Health Bars */}
-      {isCustomRoom && customSettings?.gameMode === "survival" && players.length > 0 && (
-        <div className="w-full flex flex-col gap-3 bg-brand-dark/30 border border-brand-border/40 p-4 rounded-2xl relative z-10 animate-fade-in">
-          <div className="flex justify-between items-center text-[10px] uppercase font-black tracking-widest text-brand-textMuted">
-            <span className="flex items-center gap-1.5 text-rose-400">
-              <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
-              HAYATTA KALMA MODU (SURVIVAL)
-            </span>
-            <span>Maksimum 5000 HP</span>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {[...players].sort((a, b) => {
-              if (a.id === selfSocketId) return -1;
-              if (b.id === selfSocketId) return 1;
-              return 0;
-            }).map((player) => {
-              const isSelf = player.id === selfSocketId;
-              const hpPercent = Math.max(0, Math.min(100, (player.score / 5000) * 100));
-              
-              let barColor = "bg-gradient-to-r from-emerald-500 to-teal-400 shadow-[0_0_12px_rgba(16,185,129,0.4)]";
-              let textColor = "text-emerald-400";
-              if (hpPercent <= 20) {
-                barColor = "bg-gradient-to-r from-rose-600 to-red-500 shadow-[0_0_12px_rgba(239,68,68,0.6)] animate-pulse";
-                textColor = "text-rose-400 animate-pulse";
-              } else if (hpPercent <= 50) {
-                barColor = "bg-gradient-to-r from-amber-500 to-orange-400 shadow-[0_0_12px_rgba(245,158,11,0.4)]";
-                textColor = "text-amber-400";
-              }
+      {isCustomRoom &&
+        customSettings?.gameMode === "survival" &&
+        players.length > 0 && (
+          <div className="w-full flex flex-col gap-3 bg-brand-dark/30 border border-brand-border/40 p-4 rounded-2xl relative z-10 animate-fade-in">
+            <div className="flex justify-between items-center text-[10px] uppercase font-black tracking-widest text-brand-textMuted">
+              <span className="flex items-center gap-1.5 text-rose-400">
+                <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
+                HAYATTA KALMA MODU (SURVIVAL)
+              </span>
+              <span>Maksimum {customSettings?.startingHP || 5000} HP</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {[...players]
+                .sort((a, b) => {
+                  if (a.id === selfSocketId) return -1;
+                  if (b.id === selfSocketId) return 1;
+                  return 0;
+                })
+                .map((player) => {
+                  const isSelf = player.id === selfSocketId;
+                  const hpPercent = Math.max(
+                    0,
+                    Math.min(
+                      100,
+                      (player.score / (customSettings?.startingHP || 5000)) *
+                        100,
+                    ),
+                  );
 
-              return (
-                <div key={player.id} className="flex flex-col gap-1.5">
-                  <div className="flex justify-between items-center text-xs">
-                    <span className={`font-bold truncate max-w-[120px] sm:max-w-[150px] ${isSelf ? 'text-brand-primary' : 'text-slate-200'}`}>
-                      {player.name} {isSelf && <span className="text-[9px] bg-brand-primary/20 text-brand-primary px-1 py-0.2 rounded ml-1 font-bold">SEN</span>}
-                    </span>
-                    <span className={`font-black tracking-wide ${textColor}`}>
-                      {player.score} HP
-                    </span>
-                  </div>
-                  <div className="w-full bg-brand-dark/60 h-3 rounded-full overflow-hidden border border-brand-border/40 p-0.5">
-                    <div 
-                      className={`h-full rounded-full transition-all duration-1000 ease-out ${barColor}`}
-                      style={{ width: `${hpPercent}%` }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
+                  let barColor =
+                    "bg-gradient-to-r from-emerald-500 to-teal-400 shadow-[0_0_12px_rgba(16,185,129,0.4)]";
+                  let textColor = "text-emerald-400";
+                  if (hpPercent <= 20) {
+                    barColor =
+                      "bg-gradient-to-r from-rose-600 to-red-500 shadow-[0_0_12px_rgba(239,68,68,0.6)] animate-pulse";
+                    textColor = "text-rose-400 animate-pulse";
+                  } else if (hpPercent <= 50) {
+                    barColor =
+                      "bg-gradient-to-r from-amber-500 to-orange-400 shadow-[0_0_12px_rgba(245,158,11,0.4)]";
+                    textColor = "text-amber-400";
+                  }
+
+                  return (
+                    <div key={player.id} className="flex flex-col gap-1.5">
+                      <div className="flex justify-between items-center text-xs">
+                        <span
+                          className={`font-bold truncate max-w-[120px] sm:max-w-[150px] ${isSelf ? "text-brand-primary" : "text-slate-200"}`}
+                        >
+                          {player.name}{" "}
+                          {isSelf && (
+                            <span className="text-[9px] bg-brand-primary/20 text-brand-primary px-1 py-0.2 rounded ml-1 font-bold">
+                              SEN
+                            </span>
+                          )}
+                        </span>
+                        <span
+                          className={`font-black tracking-wide ${textColor}`}
+                        >
+                          {player.score} HP
+                        </span>
+                      </div>
+                      <div className="w-full bg-brand-dark/60 h-3 rounded-full overflow-hidden border border-brand-border/40 p-0.5">
+                        <div
+                          className={`h-full rounded-full transition-all duration-1000 ease-out ${barColor}`}
+                          style={{ width: `${hpPercent}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
       {/* Round Active Gameplay Screen */}
       {!roundResult ? (
@@ -190,14 +226,14 @@ export default function GameBoard({
               <Flame className="w-3.5 h-3.5 text-brand-primary" /> Active Race
             </span>
 
-            <div className="flex flex-col sm:flex-row items-center gap-3 sm:gap-6 justify-center w-full mt-2">
-              <div className="bg-slate-50 px-6 py-4 rounded-2xl border border-brand-border/60 text-lg sm:text-xl font-black text-slate-900 flex-1 min-w-[150px] shadow-sm">
+            <div className="flex flex-col sm:flex-row items-center gap-3 sm:gap-6 justify-center w-full mt-2 select-none">
+              <div className="bg-brand-dark/50 px-6 py-4 rounded-2xl border border-brand-primary/30 text-lg sm:text-xl font-black text-white flex-1 min-w-[150px] shadow-md shadow-brand-primary/5">
                 {team1}
               </div>
               <span className="font-extrabold text-sm text-brand-secondary uppercase bg-brand-secondary/10 px-3 py-2 rounded-full border border-brand-secondary/20">
                 VS
               </span>
-              <div className="bg-slate-50 px-6 py-4 rounded-2xl border border-brand-border/60 text-lg sm:text-xl font-black text-slate-900 flex-1 min-w-[150px] shadow-sm">
+              <div className="bg-brand-dark/50 px-6 py-4 rounded-2xl border border-brand-secondary/30 text-lg sm:text-xl font-black text-white flex-1 min-w-[150px] shadow-md shadow-brand-secondary/5">
                 {team2}
               </div>
             </div>
@@ -259,8 +295,8 @@ export default function GameBoard({
                   onKeyDown={handleKeyDown}
                   placeholder="Start typing a player's name (e.g. Lionel)..."
                   className={`w-full bg-slate-100 border text-slate-900 rounded-xl pl-4 pr-10 py-3 text-sm focus:outline-none focus:ring-2 transition-all placeholder:text-slate-400 ${
-                    isPanicMode 
-                      ? "border-rose-500 ring-2 ring-rose-500/30 shadow-[0_0_15px_rgba(244,63,94,0.15)] animate-shake" 
+                    isPanicMode
+                      ? "border-rose-500 ring-2 ring-rose-500/30 shadow-[0_0_15px_rgba(244,63,94,0.15)] animate-shake"
                       : "border-brand-border/60 focus:ring-brand-primary/30 focus:border-brand-primary"
                   }`}
                 />
@@ -319,11 +355,62 @@ export default function GameBoard({
                     {roundResult.answer}
                   </p>
                   {roundResult.playerDetails && (
-                    <p className="text-[10px] text-brand-primary mt-1">
-                      {roundResult.playerDetails.country} •{" "}
-                      {roundResult.playerDetails.position}
-                    </p>
+                    <div className="flex flex-col gap-1 mt-2 text-[10px] text-slate-300">
+                      <p className="text-brand-primary font-bold">
+                        {roundResult.playerDetails.country} •{" "}
+                        {roundResult.playerDetails.position}
+                      </p>
+                      <p>
+                        Peak Market Value:{" "}
+                        <span className="font-extrabold text-white">
+                          {formatMarketValue(
+                            roundResult.playerDetails.market_value,
+                          )}
+                        </span>
+                      </p>
+                    </div>
                   )}
+                  {isCustomRoom &&
+                    customSettings?.gameMode === "survival" &&
+                    roundResult.damageDealt &&
+                    (() => {
+                      const selfPlayer = players.find(
+                        (p) => p.id === selfSocketId,
+                      );
+                      const isSelfWinner =
+                        selfPlayer && roundResult.winner === selfPlayer.name;
+                      return (
+                        <div
+                          className={`mt-3 p-3 border rounded-xl text-center transition-all ${
+                            isSelfWinner
+                              ? "bg-emerald-500/10 border-emerald-500/20"
+                              : "bg-rose-500/10 border-rose-500/20"
+                          }`}
+                        >
+                          <p
+                            className={`text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 ${
+                              isSelfWinner
+                                ? "text-emerald-400"
+                                : "text-rose-400"
+                            }`}
+                          >
+                            {isSelfWinner ? "🔥 DEALT" : "💥 TOOK"}{" "}
+                            {roundResult.damageDealt} HP DAMAGE!
+                          </p>
+                          <p
+                            className={`text-[9px] font-bold mt-0.5 ${
+                              isSelfWinner
+                                ? "text-emerald-300/80"
+                                : "text-rose-300/80"
+                            }`}
+                          >
+                            {isSelfWinner
+                              ? `Great job! Guessed a "${roundResult.playerTier || "Standard"}" player.`
+                              : `Ouch! Opponent guessed a "${roundResult.playerTier || "Standard"}" player.`}
+                          </p>
+                        </div>
+                      );
+                    })()}
                 </div>
               </>
             ) : roundResult.reason === "timeout" ? (
@@ -388,8 +475,12 @@ export default function GameBoard({
                       )}
                     </div>
                     <div className="flex justify-between items-center text-[10px] text-brand-textMuted">
-                      <span>{player.country}</span>
-                      <span>{player.position}</span>
+                      <span>
+                        {player.country} • {player.position}
+                      </span>
+                      <span className="text-[9px] bg-brand-primary/10 text-brand-primary px-1.5 py-0.5 rounded font-black tracking-wide">
+                        {formatMarketValue(player.market_value)}
+                      </span>
                     </div>
                   </div>
                 );

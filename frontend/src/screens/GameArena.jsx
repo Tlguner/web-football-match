@@ -37,7 +37,7 @@ export default function GameArena({
             <p className="text-xs font-black uppercase text-brand-light">Active Arena Session</p>
             <p className="text-[10px] uppercase font-bold text-brand-textMuted mt-0.5 animate-pulse">
               {isCustomRoom 
-                ? `Custom Room (${customSettings?.gameMode === 'survival' ? 'Survival - 5000 HP' : 'Classic - 3 Points'})` 
+                ? `Custom Room (${customSettings?.gameMode === 'survival' ? `Survival - ${customSettings?.startingHP || 5000} HP` : `Classic - ${customSettings?.targetScore || 3} Points`})` 
                 : 'Quick Match Arena'}
             </p>
           </div>

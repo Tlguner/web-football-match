@@ -351,7 +351,7 @@ export default function App() {
                   <p className="text-brand-textMuted text-xs mt-0.5 sm:mt-1">
                     {isCustomRoom && customSettings?.gameMode === "survival"
                       ? "Successfully won the survival struggle!"
-                      : "First to reach 3 victories"}
+                      : `First to reach ${isCustomRoom ? (customSettings?.targetScore || 3) : 3} victories`}
                   </p>
                 </div>
               </>

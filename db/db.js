@@ -113,14 +113,14 @@ async function getMatchingPlayers(teamA, teamB) {
   try {
     const db = await getDB();
     const query = `
-      SELECT p.name, p.country, p.position 
+      SELECT p.name, p.country, p.position, p.market_value 
       FROM players p
       JOIN player_teams pt1 ON p.id = pt1.player_id
       JOIN player_teams pt2 ON p.id = pt2.player_id
       JOIN teams t1 ON pt1.team_id = t1.id
       JOIN teams t2 ON pt2.team_id = t2.id
-      WHERE LOWER(TRIM(t1.name)) = LOWER(TRIM(?)) 
-        AND LOWER(TRIM(t2.name)) = LOWER(TRIM(?))
+      WHERE LOWER(TRIM(COALESCE(t1.display_name, t1.name))) = LOWER(TRIM(?)) 
+        AND LOWER(TRIM(COALESCE(t2.display_name, t2.name))) = LOWER(TRIM(?))
     `;
     return await db.all(query, [teamA, teamB]);
   } catch (err) {
@@ -136,8 +136,8 @@ async function getMatchingPlayers(teamA, teamB) {
 async function getAllPlayerNames() {
   try {
     const db = await getDB();
-    const rows = await db.all("SELECT name FROM players ORDER BY name ASC");
-    return rows.map(r => r.name);
+    const rows = await db.all("SELECT name, market_value FROM players ORDER BY market_value DESC, name ASC");
+    return rows.map(r => ({ name: r.name, market_value: r.market_value || 0 }));
   } catch (err) {
     console.error("Error fetching all player names:", err);
     return [];
@@ -151,8 +151,8 @@ async function getAllPlayerNames() {
 async function getAllTeamNames() {
   try {
     const db = await getDB();
-    const rows = await db.all("SELECT name FROM teams ORDER BY name ASC");
-    return rows.map(r => r.name);
+    const rows = await db.all("SELECT COALESCE(display_name, name) as team_name FROM teams ORDER BY team_name ASC");
+    return rows.map(r => r.team_name);
   } catch (err) {
     console.error("Error fetching all team names:", err);
     return [];

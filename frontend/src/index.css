@@ -2,93 +2,121 @@
 @import "tailwindcss";
 
 @theme {
-  --color-brand-dark: #14532d;       /* Deep forest grass green background */
-  --color-brand-card: #ffffff;       /* Pure white gaming card panels */
-  --color-brand-border: #166534;     /* Crisp deep turf green borders */
-  --color-brand-primary: #22c55e;    /* Vibrant emerald green for primary buttons */
-  --color-brand-secondary: #e11d48;  /* High-energy rose red for guess buttons and competitor action */
-  --color-brand-accent: #f59e0b;     /* Warm trophy gold for champion stats and MMR */
-  --color-brand-light: #ffffff;      /* White text for absolute readability on the deep green background */
-  --color-brand-textMuted: #a7f3d0;  /* Soft mint green for description texts on dark green background */
+  --color-brand-dark: #090412;       /* Deep dusky vice night */
+  --color-brand-card: #140a26;       /* Dusky violet-purple cards */
+  --color-brand-border: #2d1a4d;     /* Deep purple-slate borders */
+  --color-brand-primary: #ff2a85;    /* Soft neon magenta/pink */
+  --color-brand-secondary: #00f0ff;  /* Electric miami cyan */
+  --color-brand-accent: #f59e0b;     /* Golden trophy accent */
+  --color-brand-light: #f8fafc;      /* Ice white text */
+  --color-brand-textMuted: #cbd5e1;  /* Soft lavender-grey text */
   
   --font-sans: 'Outfit', sans-serif;
   
   --animate-pulse-slow: pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-  --animate-fade-in: fadeIn 0.5s ease-out forwards;
-  --animate-scale-in: scaleIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
-  --animate-spin-slow: spin 8s linear infinite;
+  --animate-fade-in: fadeIn 0.6s ease-out forwards;
+  --animate-scale-in: scaleIn 0.4s cubic-bezier(0.25, 0.8, 0.25, 1) forwards;
+  --animate-spin-slow: spin 10s linear infinite;
 
   @keyframes fadeIn {
-    0% { opacity: 0; transform: translateY(10px); }
+    0% { opacity: 0; transform: translateY(12px); }
     100% { opacity: 1; transform: translateY(0); }
   }
   @keyframes scaleIn {
-    0% { opacity: 0; transform: scale(0.95); }
+    0% { opacity: 0; transform: scale(0.96); }
     100% { opacity: 1; transform: scale(1); }
   }
 }
 
 body {
-  @apply bg-brand-dark text-brand-light font-sans antialiased overflow-x-hidden min-h-screen selection:bg-brand-primary selection:text-white;
+  @apply bg-brand-dark text-brand-light font-sans antialiased overflow-x-hidden min-h-screen selection:bg-brand-primary selection:text-brand-dark;
   
-  /* Rich, smooth, solid deep forest turf gradient. Zero stripes to keep it fully eye-friendly! */
-  background-image: linear-gradient(135deg, #14532d 0%, #166534 50%, #15803d 100%);
+  /* Vibrant, brightened Miami Vice fuchsia/purple/indigo sunset background */
+  background-image: radial-gradient(circle at 50% 25%, #d946ef 0%, #8b5cf6 40%, #4c1d95 75%, #1e1b4b 100%);
   background-attachment: fixed;
 }
 
-
-
-/* Hyper-Premium Light-Theme Glassmorphism Panel */
+/* Hyper-Premium Vice-Theme Glassmorphism Panel */
 .glass-panel {
-  background: rgba(255, 255, 255, 0.94);
+  background: rgba(22, 12, 42, 0.72);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(22, 163, 74, 0.2);
-  box-shadow: 0 15px 45px 0 rgba(11, 37, 18, 0.35);
-  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
-  color: #0f172a !important; /* Force highly readable dark slate text inside cards */
+  border: 1px solid rgba(255, 42, 133, 0.15); /* Soft neon pink outline */
+  box-shadow: 0 25px 60px 0 rgba(0, 0, 0, 0.65), inset 0 1px 1px rgba(255, 255, 255, 0.05);
+  transition: all 0.4s cubic-bezier(0.25, 0.8, 0.25, 1); /* Soft transition */
+  color: #f8fafc !important; /* Premium light text inside cards */
 }
 
-/* Ensure all text inside white panels defaults to highly readable dark slate */
+/* Force light text readability inside custom glass panels by default */
 .glass-panel p, 
 .glass-panel h2, 
 .glass-panel h3, 
-.glass-panel span:not(.bg-brand-primary):not(.bg-brand-secondary):not(.text-brand-primary):not(.text-brand-secondary):not(.text-rose-400),
 .glass-panel label {
-  color: #0f172a !important;
+  color: #f8fafc;
 }
 
 .glass-panel .text-brand-textMuted,
-.glass-panel .text-brand-textMuted p,
-.glass-panel .text-brand-textMuted span {
-  color: #475569 !important; /* Muted grey for card descriptions */
+.glass-panel .text-brand-textMuted p {
+  color: #cbd5e1; /* Muted grey/lavender for card descriptions */
 }
 
 .glass-panel:hover {
-  border-color: rgba(22, 163, 74, 0.4);
-  box-shadow: 0 15px 45px 0 rgba(11, 37, 18, 0.45);
+  border-color: rgba(0, 240, 255, 0.4); /* Neon cyan hover border transition */
+  box-shadow: 0 25px 60px 0 rgba(0, 240, 255, 0.08), 0 30px 70px 0 rgba(0, 0, 0, 0.7);
   transform: translateY(-2px);
 }
 
 .glass-card {
-  background: rgba(240, 253, 244, 0.85);
-  border: 1px solid rgba(22, 163, 74, 0.12);
-  color: #0f172a !important;
+  background: rgba(20, 10, 38, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  color: #f8fafc !important;
 }
 
 .glass-card p, .glass-card span {
-  color: #0f172a !important;
+  color: #f8fafc !important;
+}
+
+/* Style input fields dynamically for cohesive dark mode */
+.glass-panel input {
+  background: rgba(9, 4, 18, 0.7) !important;
+  color: #f8fafc !important;
+  border: 1px solid rgba(255, 42, 133, 0.12) !important;
+  transition: all 0.4s ease-in-out !important;
+}
+
+.glass-panel input::placeholder {
+  color: #64748b !important;
+}
+
+.glass-panel input:focus {
+  border-color: var(--color-brand-secondary) !important;
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.2) !important;
+  outline: none;
+}
+
+/* Style unselected buttons for cohesive dark mode */
+.glass-panel button:not(.btn-neon-primary):not(.btn-neon-secondary):not(.bg-brand-primary):not(.bg-brand-accent):not(.bg-rose-500):not(.bg-rose-600):not(.bg-emerald-500):not(.bg-amber-500):not(.bg-slate-100) {
+  background: rgba(255, 255, 255, 0.03) !important;
+  color: #cbd5e1 !important;
+  border: 1px solid rgba(255, 42, 133, 0.08) !important;
+  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1) !important;
+}
+
+.glass-panel button:not(.btn-neon-primary):not(.btn-neon-secondary):not(.bg-brand-primary):not(.bg-brand-accent):not(.bg-rose-500):not(.bg-rose-600):not(.bg-emerald-500):not(.bg-amber-500):not(.bg-slate-100):hover {
+  background: rgba(255, 42, 133, 0.08) !important;
+  border-color: rgba(255, 42, 133, 0.25) !important;
+  color: #f8fafc !important;
 }
 
 /* 🕹️ Tactile 3D Gaming Buttons */
 .btn-neon-primary {
-  @apply bg-emerald-500 text-white font-black uppercase tracking-wider cursor-pointer select-none;
-  border-bottom: 4px solid #047857; /* Dark emerald base shadow */
-  transition: all 0.1s ease;
+  @apply bg-pink-500 text-white font-black uppercase tracking-wider cursor-pointer select-none;
+  border-bottom: 4px solid #9d174d; /* Soft dark magenta shadow */
+  transition: all 0.15s cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 
 .btn-neon-primary:hover:not(:disabled) {
-  @apply bg-emerald-600;
+  @apply bg-pink-600;
   border-bottom-width: 4px;
 }
 
@@ -98,13 +126,13 @@ body {
 }
 
 .btn-neon-secondary {
-  @apply bg-brand-secondary text-white font-black uppercase tracking-wider cursor-pointer select-none;
-  border-bottom: 4px solid #be123c; /* Dark rose red bottom shadow */
-  transition: all 0.1s ease;
+  @apply bg-cyan-400 text-white font-black uppercase tracking-wider cursor-pointer select-none;
+  border-bottom: 4px solid #0891b2; /* Deep cyan base shadow */
+  transition: all 0.15s cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 
 .btn-neon-secondary:hover:not(:disabled) {
-  @apply bg-rose-600;
+  @apply bg-cyan-500;
   border-bottom-width: 4px;
 }
 
@@ -138,14 +166,14 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: #14532d;
+  background: #090412;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #166534;
+  background: #2d1a4d;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #22c55e;
+  background: #ff2a85;
 }

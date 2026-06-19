@@ -18,7 +18,14 @@ export default function useArenaSocket() {
   // Custom Lobby states
   const [isCustomRoom, setIsCustomRoom] = useState(false);
   const [customRoomCode, setCustomRoomCode] = useState("");
-  const [customSettings, setCustomSettings] = useState({ gameMode: "classic", regionFilter: "all" });
+  const [customSettings, setCustomSettings] = useState({
+    gameMode: "classic",
+    regionFilter: "all",
+    difficulty: "all",
+    startingHP: 5000,
+    targetScore: 3,
+    timeLimit: 30
+  });
 
   // Authentication & Guest Session states
   const [user, setUser] = useState(null); // stores { id, username, mmr, league, wins, losses, avatar_url }
@@ -255,7 +262,7 @@ export default function useArenaSocket() {
     });
 
     // Room Matchmaking Sockets
-    socket.on("matchFound", ({ roomId, isCustom, gameMode, regionFilter }) => {
+    socket.on("matchFound", ({ roomId, isCustom, gameMode, regionFilter, difficulty, startingHP, targetScore, timeLimit }) => {
       setScreen("ARENA");
       setIsSearching(false);
       setIsSearchingRanked(false);
@@ -263,16 +270,37 @@ export default function useArenaSocket() {
       setRematchVotes([]);
       setIsCustomRoom(!!isCustom);
       if (isCustom) {
-        setCustomSettings({ gameMode, regionFilter });
+        setCustomSettings({
+          gameMode: gameMode || "classic",
+          regionFilter: regionFilter || "all",
+          difficulty: difficulty || "all",
+          startingHP: startingHP !== undefined ? startingHP : 5000,
+          targetScore: targetScore !== undefined ? targetScore : 3,
+          timeLimit: timeLimit !== undefined ? timeLimit : 30
+        });
       } else {
-        setCustomSettings({ gameMode: 'classic', regionFilter: 'all' });
+        setCustomSettings({
+          gameMode: 'classic',
+          regionFilter: 'all',
+          difficulty: 'all',
+          startingHP: 5000,
+          targetScore: 3,
+          timeLimit: 30
+        });
       }
       addLog(`🎯 Match found! Entered arena room: ${roomId}`, true);
     });
 
-    socket.on("customRoomCreated", ({ roomCode, gameMode, regionFilter }) => {
+    socket.on("customRoomCreated", ({ roomCode, gameMode, regionFilter, difficulty, startingHP, targetScore, timeLimit }) => {
       setCustomRoomCode(roomCode);
-      setCustomSettings({ gameMode, regionFilter });
+      setCustomSettings({
+        gameMode: gameMode || "classic",
+        regionFilter: regionFilter || "all",
+        difficulty: difficulty || "all",
+        startingHP: startingHP !== undefined ? startingHP : 5000,
+        targetScore: targetScore !== undefined ? targetScore : 3,
+        timeLimit: timeLimit !== undefined ? timeLimit : 30
+      });
       setIsCustomRoom(true);
     });
 
@@ -361,9 +389,9 @@ export default function useArenaSocket() {
     addLog("🚫 Ranked Matchmaking cancelled.", true);
   };
 
-  const createCustomRoom = (gameMode, regionFilter) => {
-    socket.emit("createCustomRoom", { gameMode, regionFilter });
-    addLog(`🔑 Creating custom lobby... Mode=${gameMode}, Region=${regionFilter}`, true);
+  const createCustomRoom = (gameMode, regionFilter, difficulty, startingHP, targetScore, timeLimit) => {
+    socket.emit("createCustomRoom", { gameMode, regionFilter, difficulty, startingHP, targetScore, timeLimit });
+    addLog(`🔑 Creating custom lobby... Mode=${gameMode}, Region=${regionFilter}, Difficulty=${difficulty}, StartingHP=${startingHP}, TargetScore=${targetScore}, TimeLimit=${timeLimit}`, true);
   };
 
   const joinCustomRoom = (roomCode) => {
