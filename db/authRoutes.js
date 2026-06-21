@@ -2,15 +2,122 @@ const express = require("express");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
+const nodemailer = require("nodemailer");
 const { OAuth2Client } = require("google-auth-library");
 const db = require("./db");
 const { authenticateToken, JWT_SECRET } = require("./authMiddleware");
 
 const router = express.Router();
 
-// Hardcoded default fallback Client ID for Google Identity Services
-const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || "1028711456209-googleclientidplaceholder.apps.googleusercontent.com";
-const googleClient = new OAuth2Client(GOOGLE_CLIENT_ID);
+function logOtpDebug(username, email, otpCode, type) {
+  const filePath = path.join(__dirname, "..", "otp_debug.log");
+  const logMessage = `[${type}] Username: ${username} | Email: ${email} | OTP Code: ${otpCode} | Sent At: ${new Date().toISOString()} | Expires In: 2 minutes\n`;
+  try {
+    fs.appendFileSync(filePath, logMessage);
+    console.log(`[OTP Debug Logged to file: otp_debug.log]`);
+  } catch (err) {
+    console.error("Failed to write to otp_debug.log:", err);
+  }
+}
+
+function validatePassword(password) {
+  if (password.length < 6) {
+    return "Password must be at least 6 characters long.";
+  }
+  if (!/[A-Z]/.test(password)) {
+    return "Password must contain at least one uppercase letter.";
+  }
+  if (!/[0-9]/.test(password)) {
+    return "Password must contain at least one number.";
+  }
+  if (!/[^a-zA-Z0-9]/.test(password)) {
+    return "Password must contain at least one special character (e.g. !, @, #, $, etc.).";
+  }
+  
+  const p = password.toLowerCase();
+  const weakBlacklist = [
+    "123456", "12345678", "123456789", "12345", "password", 
+    "qwerty", "123123", "111111", "000000", "1234567890",
+    "pass123", "password123", "admin123", "football123"
+  ];
+  if (weakBlacklist.includes(p)) {
+    return "This password is too common/weak. Please choose a more secure password.";
+  }
+  
+  // Repeated characters check (e.g. "aaaaaa", "111111")
+  if (/^(.)\1+$/.test(p)) {
+    return "Password cannot consist of identical repeated characters.";
+  }
+  
+  return null;
+}
+
+async function sendOtpEmail(email, username, otpCode, type) {
+  const host = process.env.SMTP_HOST;
+  const port = process.env.SMTP_PORT || 587;
+  const user = process.env.SMTP_USER;
+  const pass = process.env.SMTP_PASS;
+
+  if (!host || !user || !pass) {
+    console.log(`[SMTP] SMTP not configured. Registration/Reset OTP logged to console/file.`);
+    return false;
+  }
+
+  try {
+    const transporter = nodemailer.createTransport({
+      host: host,
+      port: parseInt(port, 10),
+      secure: parseInt(port, 10) === 465,
+      auth: {
+        user: user,
+        pass: pass,
+      },
+    });
+
+    const subject = type === "registration" 
+      ? "Activate Your Crossteam Clash Account" 
+      : "Reset Your Crossteam Clash Password";
+
+    const htmlContent = `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e1e8ed; border-radius: 12px; background-color: #fafbfc;">
+        <div style="text-align: center; border-bottom: 2px solid #10b981; padding-bottom: 15px;">
+          <h2 style="color: #10b981; margin: 0; text-transform: uppercase;">Crossteam Clash</h2>
+          <p style="color: #657786; margin: 5px 0 0 0; font-size: 12px; font-weight: bold; text-transform: uppercase;">Football Grid Arena</p>
+        </div>
+        <div style="padding: 20px 10px; color: #292f33; line-height: 1.6;">
+          <p>Hello <strong>${username}</strong>,</p>
+          <p>Thank you for playing Crossteam Clash! Here is your 6-digit verification code:</p>
+          <div style="background-color: #f1f3f4; border: 1px dashed #10b981; text-align: center; padding: 15px; margin: 20px 0; border-radius: 8px;">
+            <span style="font-size: 32px; font-weight: 900; letter-spacing: 5px; color: #10b981;">${otpCode}</span>
+          </div>
+          <p style="font-size: 12px; color: #657786;">This code is valid for exactly <strong>2 minutes</strong>. Please do not share this code with anyone.</p>
+        </div>
+        <div style="border-top: 1px solid #e1e8ed; padding-top: 15px; text-align: center; font-size: 11px; color: #657786;">
+          <p>This is an automated message. Please do not reply directly to this email.</p>
+        </div>
+      </div>
+    `;
+
+    await transporter.sendMail({
+      from: `"Crossteam Clash" <${user}>`,
+      to: email,
+      subject: subject,
+      html: htmlContent,
+    });
+
+    console.log(`[SMTP] Successfully sent OTP email to ${email}`);
+    return true;
+  } catch (err) {
+    console.error(`[SMTP] Error sending OTP email to ${email}:`, err);
+    return false;
+  }
+}
+
+// Google Client ID for Google Identity Services (not fallback, loaded from environment only)
+const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || "";
+const googleClient = GOOGLE_CLIENT_ID ? new OAuth2Client(GOOGLE_CLIENT_ID) : null;
 
 /**
  * GET /api/auth/config
@@ -18,7 +125,7 @@ const googleClient = new OAuth2Client(GOOGLE_CLIENT_ID);
  */
 router.get("/config", (req, res) => {
   return res.json({
-    googleClientId: process.env.GOOGLE_CLIENT_ID || GOOGLE_CLIENT_ID
+    googleClientId: GOOGLE_CLIENT_ID || null
   });
 });
 
@@ -41,8 +148,9 @@ router.post("/register", async (req, res) => {
     return res.status(400).json({ message: "Username must be at least 3 characters." });
   }
 
-  if (trimmedPassword.length < 6) {
-    return res.status(400).json({ message: "Password must be at least 6 characters." });
+  const pwdValidationError = validatePassword(trimmedPassword);
+  if (pwdValidationError) {
+    return res.status(400).json({ message: pwdValidationError });
   }
 
   try {
@@ -67,7 +175,7 @@ router.post("/register", async (req, res) => {
     const passwordHash = await bcrypt.hash(trimmedPassword, saltRounds);
 
     const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
-    const expiry = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes validity
+    const expiry = new Date(Date.now() + 2 * 60 * 1000); // 2 minutes validity
     const needsVerification = trimmedEmail ? 0 : 1;
 
     // Insert user into database
@@ -77,6 +185,11 @@ router.post("/register", async (req, res) => {
     );
 
     if (trimmedEmail) {
+      logOtpDebug(trimmedUsername, trimmedEmail, otpCode, "REGISTRATION");
+      
+      // Attempt to send real email via SMTP
+      await sendOtpEmail(trimmedEmail, trimmedUsername, otpCode, "registration");
+
       console.log("\n=======================================================");
       console.log(`✉️ REGISTRATION OTP code for user: ${trimmedUsername}`);
       console.log(`Email: ${trimmedEmail}`);
@@ -84,7 +197,7 @@ router.post("/register", async (req, res) => {
       console.log("=======================================================\n");
       
       return res.status(201).json({
-        message: "Registration successful! A 6-digit OTP has been sent to your email (check server logs). Please verify it to activate your account.",
+        message: "Registration successful! A verification code has been sent to your email address.",
         requireOtp: true,
         username: trimmedUsername
       });
@@ -115,10 +228,13 @@ router.post("/login", async (req, res) => {
   try {
     const database = await db.getDB();
 
-    // Find user by username
-    const user = await database.get("SELECT * FROM users WHERE LOWER(username) = LOWER(?)", [trimmedUsername]);
+    // Find user by username or email
+    const user = await database.get(
+      "SELECT * FROM users WHERE LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?)",
+      [trimmedUsername, trimmedUsername]
+    );
     if (!user) {
-      return res.status(401).json({ message: "Invalid username or password." });
+      return res.status(401).json({ message: "Invalid username or email, or incorrect password." });
     }
 
     // Check if account is verified
@@ -138,7 +254,7 @@ router.post("/login", async (req, res) => {
 
     // Generate JWT token containing payload
     const token = jwt.sign(
-      { id: user.id, username: user.username },
+      { id: user.id, username: user.username, is_admin: user.is_admin || 0 },
       JWT_SECRET,
       { expiresIn: "7d" } // 7 Days session life
     );
@@ -163,6 +279,7 @@ router.post("/login", async (req, res) => {
       wins: user.wins,
       losses: user.losses,
       singleplayer_highscore: user.singleplayer_highscore || 0,
+      is_admin: user.is_admin || 0,
     });
   } catch (err) {
     console.error("Error during login:", err);
@@ -191,7 +308,7 @@ router.get("/me", authenticateToken, async (req, res) => {
   try {
     const database = await db.getDB();
     const user = await database.get(
-      "SELECT id, username, email, avatar_url, mmr, league, wins, losses, singleplayer_highscore, created_at FROM users WHERE id = ?",
+      "SELECT id, username, email, avatar_url, mmr, league, wins, losses, singleplayer_highscore, is_admin, created_at FROM users WHERE id = ?",
       [req.user.id]
     );
 
@@ -228,13 +345,18 @@ router.post("/forgot-password", async (req, res) => {
 
     // Generate secure 6-digit OTP code instead of long hex string
     const token = Math.floor(100000 + Math.random() * 900000).toString();
-    const expiry = new Date(Date.now() + 15 * 60 * 1000); // 15 mins validity
+    const expiry = new Date(Date.now() + 2 * 60 * 1000); // 2 mins validity
 
     // Store token and expiration in DB
     await database.run(
       "UPDATE users SET reset_token = ?, reset_token_expires = ? WHERE id = ?",
       [token, expiry.toISOString(), user.id]
     );
+
+    logOtpDebug(user.username, user.email, token, "PASSWORD RESET");
+
+    // Attempt to send real email via SMTP
+    await sendOtpEmail(user.email, user.username, token, "reset");
 
     // Simulate sending email by logging reset token & URL link to server terminal
     console.log("\n=======================================================");
@@ -244,7 +366,7 @@ router.post("/forgot-password", async (req, res) => {
     console.log("=======================================================\n");
 
     return res.json({ 
-      message: "Password reset OTP code generated! Please check the server terminal logs." 
+      message: "Password reset OTP code generated! Please check the server terminal logs or otp_debug.log."
     });
   } catch (err) {
     console.error("[Auth] Error during forgot password request:", err);
@@ -265,8 +387,9 @@ router.post("/reset-password", async (req, res) => {
     return res.status(400).json({ message: "OTP code and new password are required." });
   }
 
-  if (trimmedPassword.length < 6) {
-    return res.status(400).json({ message: "New password must be at least 6 characters." });
+  const pwdValidationError = validatePassword(trimmedPassword);
+  if (pwdValidationError) {
+    return res.status(400).json({ message: pwdValidationError });
   }
 
   try {
@@ -310,6 +433,10 @@ router.post("/reset-password", async (req, res) => {
  */
 router.post("/google", async (req, res) => {
   const { credential } = req.body;
+
+  if (!GOOGLE_CLIENT_ID || !googleClient) {
+    return res.status(400).json({ message: "Google Authentication is not configured on this server." });
+  }
 
   if (!credential) {
     return res.status(400).json({ message: "Google ID token is required." });
@@ -382,7 +509,7 @@ router.post("/google", async (req, res) => {
 
     // Generate JWT token containing our session payload
     const token = jwt.sign(
-      { id: user.id, username: user.username },
+      { id: user.id, username: user.username, is_admin: user.is_admin || 0 },
       JWT_SECRET,
       { expiresIn: "7d" }
     );
@@ -404,6 +531,7 @@ router.post("/google", async (req, res) => {
       wins: user.wins,
       losses: user.losses,
       singleplayer_highscore: user.singleplayer_highscore || 0,
+      is_admin: user.is_admin || 0,
     });
   } catch (err) {
     console.error("[Google Auth] Error during Google login:", err);
@@ -518,12 +646,17 @@ router.post("/resend-otp", async (req, res) => {
 
     // Generate new OTP
     const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
-    const expiry = new Date(Date.now() + 15 * 60 * 1000); // 15 mins
+    const expiry = new Date(Date.now() + 2 * 60 * 1000); // 2 mins
 
     await database.run(
       "UPDATE users SET otp_code = ?, otp_expires = ? WHERE id = ?",
       [otpCode, expiry.toISOString(), user.id]
     );
+
+    logOtpDebug(user.username, user.email, otpCode, "REGISTRATION RESEND");
+
+    // Attempt to send real email via SMTP
+    await sendOtpEmail(user.email, user.username, otpCode, "registration");
 
     console.log("\n=======================================================");
     console.log(`✉️ RESENT REGISTRATION OTP code for user: ${user.username}`);
@@ -531,7 +664,9 @@ router.post("/resend-otp", async (req, res) => {
     console.log(`OTP Code: ${otpCode}`);
     console.log("=======================================================\n");
 
-    return res.json({ message: "A new OTP code has been logged to the server console." });
+    return res.json({ 
+      message: "A new OTP code has been logged to the server console or otp_debug.log."
+    });
   } catch (err) {
     console.error("[Auth] Error resending OTP:", err);
     return res.status(500).json({ message: "Server error during OTP resend request." });

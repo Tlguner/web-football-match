@@ -10,7 +10,8 @@ export default function Lobby({
   onSubmitTeam,
   onSetName,
   isSelfLocked,
-  lobbyTimerSeconds = 30
+  lobbyTimerSeconds = 30,
+  customSettings
 }) {
   const [nameInput, setNameInput] = useState(selfName);
   const [isEditingName, setIsEditingName] = useState(false);
@@ -18,6 +19,7 @@ export default function Lobby({
   const [suggestions, setSuggestions] = useState([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(-1);
+  const [allowedTeams, setAllowedTeams] = useState([]);
 
   const autocompleteRef = useRef(null);
 
@@ -25,6 +27,45 @@ export default function Lobby({
   useEffect(() => {
     setNameInput(selfName);
   }, [selfName]);
+
+  // Sync and filter allowed teams based on custom region filters
+  useEffect(() => {
+    if (!allTeams || allTeams.length === 0) {
+      setAllowedTeams([]);
+      return;
+    }
+
+    const isObjectList = typeof allTeams[0] === 'object';
+    const filters = customSettings?.regionFilter;
+    const hasActiveFilter = filters && filters.length > 0 && !filters.includes('all');
+
+    let list = [];
+    if (hasActiveFilter) {
+      const allowedLeagues = [];
+      filters.forEach(f => {
+        if (f === 'europe') {
+          allowedLeagues.push("English Premier League", "Spanish La Liga", "Italian Serie A", "German Bundesliga", "French Ligue 1", "Dutch Eredivisie", "Portuguese Primeira Liga", "Turkish Süper Lig");
+        } else if (f === 'asia') {
+          allowedLeagues.push("Saudi Pro League");
+        } else if (f === 'americas') {
+          allowedLeagues.push("Major League Soccer (MLS)");
+        } else {
+          allowedLeagues.push(f);
+        }
+      });
+
+      list = allTeams
+        .filter(t => {
+          const league = isObjectList ? t.league : '';
+          return allowedLeagues.includes(league);
+        })
+        .map(t => isObjectList ? t.name : t);
+    } else {
+      list = allTeams.map(t => isObjectList ? t.name : t);
+    }
+
+    setAllowedTeams(list);
+  }, [allTeams, customSettings]);
 
   // Handle outside clicks to close autocomplete
   useEffect(() => {
@@ -42,7 +83,7 @@ export default function Lobby({
     const val = e.target.value;
     setTeamInput(val);
     if (val.trim()) {
-      const filtered = fuzzySearch(val, allTeams, 6);
+      const filtered = fuzzySearch(val, allowedTeams, 6);
       setSuggestions(filtered);
       setShowSuggestions(true);
       setActiveSuggestionIndex(-1);
@@ -89,7 +130,7 @@ export default function Lobby({
   const handleTeamSubmit = () => {
     const val = teamInput.trim();
     // Validate if it is a valid team from the database list
-    const validTeam = allTeams.find(t => t.toLowerCase() === val.toLowerCase());
+    const validTeam = allowedTeams.find(t => t.toLowerCase() === val.toLowerCase());
     if (validTeam) {
       onSubmitTeam(validTeam);
       setTeamInput('');

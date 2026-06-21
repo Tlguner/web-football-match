@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
+import { logEvent } from "../utils/analytics";
 import {
   Shield,
   Trophy,
@@ -15,7 +16,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 
-export default function SinglePlayer({ user, isGuestSession, onBack }) {
+export default function SinglePlayer({ user, isGuestSession, setUser, onBack }) {
   const navigate = useNavigate();
 
   // Core Game State
@@ -151,6 +152,8 @@ export default function SinglePlayer({ user, isGuestSession, onBack }) {
     setIsNewHighScore(false);
     setGameState("PLAYING");
 
+    logEvent("SINGLEPLAYER_PLAY", { difficulty: chosenDifficulty }, user);
+
     // Reset round-specific states
     setSelectedOptionId(null);
     setRevealMode(false);
@@ -193,6 +196,15 @@ export default function SinglePlayer({ user, isGuestSession, onBack }) {
     setRevealMode(true);
 
     const isCorrect = option.id === question.correctAnswer.id;
+
+    logEvent("GUESS_SUBMIT", {
+      game_mode: "singleplayer",
+      player_name: option.name,
+      correct: isCorrect,
+      team_a: question.team1.name,
+      team_b: question.team2.name,
+      difficulty
+    }, user);
 
     if (isCorrect) {
       setRoundFeedback("CORRECT");
@@ -241,13 +253,20 @@ export default function SinglePlayer({ user, isGuestSession, onBack }) {
     // Save score locally or server-side
     if (!isGuestSession && user) {
       try {
-        await fetch("/api/game/singleplayer/highscore", {
+        const response = await fetch("/api/game/singleplayer/highscore", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
           },
           body: JSON.stringify({ score: finalScore }),
         });
+        if (response.ok) {
+          const data = await response.json();
+          // Update user state if a new high score was reached
+          if (data.newHighScore && setUser) {
+            setUser(prev => prev ? { ...prev, singleplayer_highscore: finalScore } : null);
+          }
+        }
       } catch (err) {
         console.error("Failed to save highscore to database:", err);
       }
@@ -289,7 +308,7 @@ export default function SinglePlayer({ user, isGuestSession, onBack }) {
   };
 
   return (
-    <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-8 flex flex-col justify-center relative z-20">
+    <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-4 sm:py-8 flex flex-col justify-center relative z-20">
       {/* 1. DIFFICULTY SELECT SCREEN */}
       {gameState === "MODE_SELECT" && (
         <div className="glass-panel p-8 sm:p-12 rounded-3xl border border-brand-primary/30 flex flex-col gap-8 shadow-2xl relative animate-scale-in text-center">
@@ -446,7 +465,7 @@ export default function SinglePlayer({ user, isGuestSession, onBack }) {
           </div>
 
           {/* Question / Gameplay Board */}
-          <div className="glass-panel p-8 rounded-3xl border border-brand-primary/30 flex flex-col gap-6 shadow-2xl relative overflow-hidden">
+          <div className="glass-panel p-4 sm:p-8 rounded-2xl sm:rounded-3xl border border-brand-primary/30 flex flex-col gap-4 sm:gap-6 shadow-2xl relative overflow-hidden">
             {/* Loading Indicator */}
             {loadingQuestion ? (
               <div className="py-20 flex flex-col items-center justify-center gap-4 animate-pulse">
@@ -481,24 +500,24 @@ export default function SinglePlayer({ user, isGuestSession, onBack }) {
                 </div>
 
                 {/* 2. Matchup Cards */}
-                <div className="flex flex-col sm:flex-row items-center gap-3 sm:gap-6 justify-center w-full mt-2 select-none animate-scale-in">
+                <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-4 justify-center w-full mt-1 sm:mt-2 select-none animate-scale-in">
                   <div
-                    className={`px-6 py-5 rounded-2xl border text-center flex-1 min-w-[150px] shadow-md flex flex-col gap-1 bg-gradient-to-br ${getCardColor(question.team1.name)}`}
+                    className={`px-4 py-3 sm:px-6 sm:py-4 rounded-xl sm:rounded-2xl border text-center flex-1 min-w-[120px] sm:min-w-[150px] shadow-md flex flex-col gap-0.5 bg-gradient-to-br ${getCardColor(question.team1.name)}`}
                   >
-                    <span className="text-lg sm:text-xl font-black leading-tight text-white">
+                    <span className="text-base sm:text-xl font-black leading-tight text-white">
                       {question.team1.name}
                     </span>
                     <span className="text-[9px] uppercase tracking-wider font-extrabold text-brand-textMuted">
                       {question.team1.league}
                     </span>
                   </div>
-                  <span className="font-extrabold text-sm text-brand-secondary uppercase bg-brand-secondary/10 px-3 py-2 rounded-full border border-brand-secondary/20">
+                  <span className="font-extrabold text-xs sm:text-sm text-brand-secondary uppercase bg-brand-secondary/10 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-full border border-brand-secondary/20">
                     VS
                   </span>
                   <div
-                    className={`px-6 py-5 rounded-2xl border text-center flex-1 min-w-[150px] shadow-md flex flex-col gap-1 bg-gradient-to-br ${getCardColor(question.team2.name)}`}
+                    className={`px-4 py-3 sm:px-6 sm:py-4 rounded-xl sm:rounded-2xl border text-center flex-1 min-w-[120px] sm:min-w-[150px] shadow-md flex flex-col gap-0.5 bg-gradient-to-br ${getCardColor(question.team2.name)}`}
                   >
-                    <span className="text-lg sm:text-xl font-black leading-tight text-white">
+                    <span className="text-base sm:text-xl font-black leading-tight text-white">
                       {question.team2.name}
                     </span>
                     <span className="text-[9px] uppercase tracking-wider font-extrabold text-brand-textMuted">
@@ -513,7 +532,7 @@ export default function SinglePlayer({ user, isGuestSession, onBack }) {
                 </p>
 
                 {/* Options Grid (Multiple Choice) */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-4 mt-1 sm:mt-2">
                   {question.options.map((option) => {
                     const isSelected = selectedOptionId === option.id;
                     const isCorrect = option.id === question.correctAnswer.id;
@@ -546,7 +565,7 @@ export default function SinglePlayer({ user, isGuestSession, onBack }) {
                         key={option.id}
                         onClick={() => handleOptionClick(option)}
                         disabled={revealMode}
-                        className={`p-4 rounded-xl border text-left flex justify-between items-center transition-all duration-200 cursor-pointer ${btnStyle}`}
+                        className={`p-3 sm:p-4 rounded-xl border text-left flex justify-between items-center transition-all duration-200 cursor-pointer ${btnStyle}`}
                       >
                         <div className="flex flex-col min-w-0">
                           <span className="text-sm font-bold truncate">
@@ -564,35 +583,35 @@ export default function SinglePlayer({ user, isGuestSession, onBack }) {
 
                 {/* 4. ROUND REVEAL FEEDBACK OVERLAYS */}
                 {revealMode && roundFeedback && (
-                  <div className="mt-4 border-t border-brand-border/30 pt-4 flex flex-col gap-4 animate-scale-in">
+                  <div className="mt-2 sm:mt-4 border-t border-brand-border/30 pt-2 sm:pt-4 flex flex-col gap-2 sm:gap-4 animate-scale-in">
                     {/* Status Alert Banner */}
                     <div
-                      className={`p-4 rounded-xl flex items-center justify-center gap-3 text-center border ${
+                      className={`p-2.5 sm:p-4 rounded-xl flex items-center justify-center gap-2 sm:gap-3 text-center border ${
                         roundFeedback === "CORRECT"
                           ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
                           : "bg-rose-500/10 border-rose-500/30 text-rose-300 animate-pulse"
                       }`}
                     >
-                      <span className="text-xl">
+                      <span className="text-sm sm:text-xl font-bold">
                         {roundFeedback === "CORRECT"
-                          ? ((streak + 1) % 5 === 0 ? "❤️ EXTRA LIFE!" : "🏆 CONGRATULATIONS! CORRECT")
+                          ? ((streak + 1) % 5 === 0 ? "❤️ EXTRA LIFE!" : "🏆 CORRECT ANSWER!")
                           : roundFeedback === "TIMEOUT"
                             ? "⏰ TIME'S UP!"
                             : "❌ INCORRECT ANSWER!"}
                       </span>
-                      <span className="text-xs font-bold uppercase tracking-wider">
+                      <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider">
                         {roundFeedback === "CORRECT"
-                          ? ((streak + 1) % 5 === 0 ? "Reached a 5x streak multiple! +1 Heart" : "+1 Streak Point")
+                          ? ((streak + 1) % 5 === 0 ? "+1 Heart" : "+1 Streak Point")
                           : "-1 Life Lost"}
                       </span>
                     </div>
 
                     {/* Revealing common players */}
-                    <div className="flex flex-col gap-3">
+                    <div className="flex flex-col gap-1.5 sm:gap-3">
                       <h4 className="text-[10px] font-black uppercase tracking-widest text-brand-textMuted">
                         Common Players ({question.commonPlayersDetails.length})
                       </h4>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[160px] overflow-y-auto pr-1 select-none">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 sm:gap-2 max-h-[100px] sm:max-h-[160px] overflow-y-auto pr-1 select-none">
                         {question.commonPlayersDetails.map((player) => (
                           <div
                             key={player.name}

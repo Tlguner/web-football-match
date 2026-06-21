@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { io } from "socket.io-client";
+import { getSessionId } from "../utils/analytics";
 
 // Socket client instance singleton
 let socket;
@@ -106,7 +107,13 @@ export default function useArenaSocket() {
     // Lazy Socket Connection: Only open connection if we have authenticated OR chosen guest play
     if (!isAuthActive) return;
 
-    socket = io();
+    socket = io({
+      transports: ["websocket"],
+      auth: {
+        sessionId: getSessionId(),
+        nickname: isGuestSession ? selfNameRef.current : null
+      }
+    });
 
     socket.on("connect", () => {
       setIsConnected(true);

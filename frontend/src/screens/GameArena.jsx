@@ -81,6 +81,7 @@ export default function GameArena({
               onSetName={onSetName}
               isSelfLocked={isSelfLocked}
               lobbyTimerSeconds={lobbyTimerSeconds}
+              customSettings={customSettings}
             />
           )}
         </div>

@@ -8,6 +8,8 @@ import LeaderboardScreen from "./screens/LeaderboardScreen";
 import SinglePlayer from "./screens/SinglePlayer";
 import useArenaSocket from "./hooks/useArenaSocket";
 import ProfileDetail from "./components/profileDetail";
+import AnalyticsDashboard from "./components/admin/AnalyticsDashboard";
+import { logEvent } from "./utils/analytics";
 import "./App.css";
 
 // Helper: Initials calculation
@@ -78,6 +80,7 @@ export default function App() {
     isSelfLocked,
     // Auth variables
     user,
+    setUser,
     authLoading,
     isGuestSession,
     loginUser,
@@ -97,10 +100,21 @@ export default function App() {
 
   const [nameInput, setNameInput] = useState(selfName);
   const [isEditingName, setIsEditingName] = useState(false);
+  const [showAnalytics, setShowAnalytics] = useState(false);
 
   useEffect(() => {
     setNameInput(selfName);
   }, [selfName]);
+
+  useEffect(() => {
+    setShowAnalytics(false);
+  }, [screen]);
+
+  useEffect(() => {
+    if (!authLoading) {
+      logEvent("VISIT", { path: window.location.pathname }, user);
+    }
+  }, [authLoading, user]);
 
   const handleSaveName = (e) => {
     e.preventDefault();
@@ -500,20 +514,20 @@ export default function App() {
       )}
 
       {/* Main Premium Navbar */}
-      <header className="border-b border-brand-border/40 bg-brand-dark/60 backdrop-blur-md sticky top-0 z-50 px-6 py-4 flex items-center justify-between shadow-sm">
+      <header className="border-b border-brand-border/40 bg-brand-dark/60 backdrop-blur-md sticky top-0 z-50 px-3 py-3 sm:px-6 sm:py-4 flex items-center justify-between shadow-sm">
         <div
           onClick={handleLogoClick}
-          className={`flex items-center gap-3 select-none ${
+          className={`flex items-center gap-2 sm:gap-3 select-none ${
             screen !== "AUTH"
               ? "cursor-pointer hover:opacity-90 active:scale-95 transition-all duration-150"
               : ""
           }`}
         >
-          <div className="bg-brand-primary p-2 rounded-xl text-white shadow-[0_4px_12px_rgba(22,163,74,0.25)]">
-            <Shield className="w-5 h-5 fill-white" />
+          <div className="bg-brand-primary p-1.5 sm:p-2 rounded-lg sm:rounded-xl text-white shadow-[0_4px_12px_rgba(22,163,74,0.25)]">
+            <Shield className="w-4.5 h-4.5 sm:w-5 sm:h-5 fill-white" />
           </div>
           <div>
-            <h1 className="font-extrabold text-xl tracking-wider uppercase text-brand-light flex items-center gap-1.5">
+            <h1 className="font-extrabold text-sm sm:text-xl tracking-wider uppercase text-brand-light flex items-center gap-1">
               CrossTeam <span className="text-brand-secondary">Clash</span>
             </h1>
             <p className="text-[10px] text-brand-textMuted uppercase font-bold tracking-widest mt-0.5 sm:block hidden">
@@ -522,7 +536,7 @@ export default function App() {
           </div>
         </div>
 
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-2.5 sm:gap-4">
           <div className="flex items-center gap-2 text-xs">
             <span
               className={`w-2.5 h-2.5 rounded-full ${isConnected ? "bg-brand-accent animate-pulse" : "bg-rose-500"}`}
@@ -551,7 +565,7 @@ export default function App() {
           {screen !== "AUTH" && selfName && (
             <>
               <div className="h-5 w-px bg-brand-border/40 sm:block hidden" />
-              <div className="group relative flex items-center gap-2.5 cursor-pointer py-1.5 px-3.5 rounded-xl hover:bg-brand-dark/40 transition-all duration-300 select-none">
+              <div className="group relative flex items-center gap-1.5 sm:gap-2.5 cursor-pointer py-1 px-1.5 sm:py-1.5 sm:px-3.5 rounded-xl hover:bg-brand-dark/40 transition-all duration-300 select-none">
                 <div
                   className={`w-8 h-8 rounded-lg bg-gradient-to-br ${getAvatarColor(selfName)} flex items-center justify-center font-black text-white text-xs shadow-sm`}
                 >
@@ -632,22 +646,28 @@ export default function App() {
           <SinglePlayer
             user={user}
             isGuestSession={isGuestSession}
+            setUser={setUser}
             onBack={() => setScreen("MENU")}
           />
         } />
         <Route path="/profile" element={
-          <ProfileDetail
-            selfName={selfName}
-            user={user}
-            isGuestSession={isGuestSession}
-            nameInput={nameInput}
-            setNameInput={setNameInput}
-            isEditingName={isEditingName}
-            setIsEditingName={setIsEditingName}
-            handleSaveName={handleSaveName}
-            onBack={() => setScreen("MENU")}
-            onSignUpLogin={() => setScreen("AUTH")}
-          />
+          showAnalytics ? (
+            <AnalyticsDashboard onBack={() => setShowAnalytics(false)} />
+          ) : (
+            <ProfileDetail
+              selfName={selfName}
+              user={user}
+              isGuestSession={isGuestSession}
+              nameInput={nameInput}
+              setNameInput={setNameInput}
+              isEditingName={isEditingName}
+              setIsEditingName={setIsEditingName}
+              handleSaveName={handleSaveName}
+              onBack={() => setScreen("MENU")}
+              onSignUpLogin={logoutUser}
+              onShowAnalytics={() => setShowAnalytics(true)}
+            />
+          )
         } />
         <Route path="/arena" element={
           <GameArena

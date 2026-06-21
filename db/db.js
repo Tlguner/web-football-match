@@ -32,6 +32,25 @@ async function getDB() {
       );
     `);
 
+    // Create analytics_events table if not exists
+    await dbConnection.run(`
+      CREATE TABLE IF NOT EXISTS analytics_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id TEXT NOT NULL,
+        user_id INTEGER,
+        username TEXT,
+        event_type TEXT NOT NULL,
+        event_data TEXT,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+    await dbConnection.run(`
+      CREATE INDEX IF NOT EXISTS idx_analytics_events_type ON analytics_events(event_type);
+    `);
+    await dbConnection.run(`
+      CREATE INDEX IF NOT EXISTS idx_analytics_events_created ON analytics_events(created_at);
+    `);
+
     // Non-destructive schema migrations for Forgot Password & Google OAuth
     try {
       const tableInfo = await dbConnection.all("PRAGMA table_info(users);");
@@ -66,6 +85,10 @@ async function getDB() {
         // For backwards compatibility, set existing users to verified
         await dbConnection.run("UPDATE users SET is_verified = 1 WHERE is_verified IS NULL OR is_verified = 0;");
         console.log("[Migration] Added 'is_verified' column to 'users' table and migrated existing accounts.");
+      }
+      if (!columnNames.includes("is_admin")) {
+        await dbConnection.run("ALTER TABLE users ADD COLUMN is_admin INTEGER DEFAULT 0;");
+        console.log("[Migration] Added 'is_admin' column to 'users' table.");
       }
 
       // Automatically migrate team leagues to precise categories
@@ -165,8 +188,8 @@ async function getAllPlayerNames() {
 async function getAllTeamNames() {
   try {
     const db = await getDB();
-    const rows = await db.all("SELECT DISTINCT COALESCE(display_name, name) as team_name FROM teams ORDER BY team_name ASC");
-    return rows.map(r => r.team_name);
+    const rows = await db.all("SELECT DISTINCT COALESCE(display_name, name) as team_name, league FROM teams ORDER BY team_name ASC");
+    return rows.map(r => ({ name: r.team_name, league: r.league }));
   } catch (err) {
     console.error("Error fetching all team names:", err);
     return [];

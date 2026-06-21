@@ -1,5 +1,19 @@
 import React, { useState, useEffect } from "react";
-import { Shield, Lock, User, UserPlus, LogIn, PlayCircle, Sparkles, AlertCircle, Mail, Key, ArrowLeft } from "lucide-react";
+import {
+  Shield,
+  Lock,
+  User,
+  UserPlus,
+  LogIn,
+  PlayCircle,
+  Sparkles,
+  AlertCircle,
+  Mail,
+  Key,
+  ArrowLeft,
+  Check,
+  X,
+} from "lucide-react";
 
 export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
   const [activeTab, setActiveTab] = useState("login"); // "login", "register", "forgot", "reset", "verify_otp"
@@ -14,6 +28,8 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
 
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [otpCountdown, setOtpCountdown] = useState(120);
+  const [isOtpExpired, setIsOtpExpired] = useState(false);
 
   // Capture resetToken dynamically from URL if present (e.g. from reset link)
   useEffect(() => {
@@ -27,6 +43,28 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
       window.history.replaceState({}, document.title, window.location.pathname);
     }
   }, []);
+
+  // OTP Countdown Timer
+  useEffect(() => {
+    if (activeTab !== "verify_otp") return;
+
+    setOtpCountdown(120);
+    setIsOtpExpired(false);
+
+    const timer = setInterval(() => {
+      setOtpCountdown((prev) => {
+        if (prev <= 1) {
+          clearInterval(timer);
+          setIsOtpExpired(true);
+          setError("Verification code has expired. Please request a new code.");
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [activeTab]);
 
   // Fetch authentication configuration parameters on mount
   useEffect(() => {
@@ -60,7 +98,7 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
           client_id: googleClientId,
           callback: handleGoogleCredentialResponse,
         });
-        
+
         renderGoogleButton();
       }
     };
@@ -77,7 +115,13 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
     if (window.google && document.getElementById("google-signin-btn")) {
       window.google.accounts.id.renderButton(
         document.getElementById("google-signin-btn"),
-        { theme: "outline", size: "large", width: "100%", text: "signin_with", shape: "pill" }
+        {
+          theme: "outline",
+          size: "large",
+          width: "100%",
+          text: "signin_with",
+          shape: "pill",
+        },
       );
     }
   };
@@ -103,6 +147,45 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
     }
   };
 
+  const validatePasswordStrength = (pwd) => {
+    if (pwd.length < 6) {
+      return "Password must be at least 6 characters long.";
+    }
+    if (!/[A-Z]/.test(pwd)) {
+      return "Password must contain at least one uppercase letter.";
+    }
+    if (!/[0-9]/.test(pwd)) {
+      return "Password must contain at least one number.";
+    }
+    if (!/[^a-zA-Z0-9]/.test(pwd)) {
+      return "Password must contain at least one special character (e.g. !, @, #, $, etc.).";
+    }
+    const p = pwd.toLowerCase();
+    const weakBlacklist = [
+      "123456",
+      "12345678",
+      "123456789",
+      "12345",
+      "password",
+      "qwerty",
+      "123123",
+      "111111",
+      "000000",
+      "1234567890",
+      "pass123",
+      "password123",
+      "admin123",
+      "football123",
+    ];
+    if (weakBlacklist.includes(p)) {
+      return "This password is too common/weak. Please choose a more secure password.";
+    }
+    if (/^(.)\1+$/.test(p)) {
+      return "Password cannot consist of identical repeated characters.";
+    }
+    return null;
+  };
+
   const handleAuthSubmit = async (e) => {
     e.preventDefault();
     setError("");
@@ -118,14 +201,18 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
       return;
     }
 
-    if (activeTab === "register" && trimmedPassword.length < 6) {
-      setError("Password must be at least 6 characters long.");
-      setLoading(false);
-      return;
+    if (activeTab === "register") {
+      const pwdError = validatePasswordStrength(trimmedPassword);
+      if (pwdError) {
+        setError(pwdError);
+        setLoading(false);
+        return;
+      }
     }
 
     try {
-      const endpoint = activeTab === "login" ? "/api/auth/login" : "/api/auth/register";
+      const endpoint =
+        activeTab === "login" ? "/api/auth/login" : "/api/auth/register";
       const body = { username: trimmedUsername, password: trimmedPassword };
       if (activeTab === "register" && trimmedEmail) {
         body.email = trimmedEmail;
@@ -156,7 +243,9 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
           setError(data.message);
         } else {
           setActiveTab("login");
-          setError("Registration successful! You can now log in with your credentials.");
+          setError(
+            "Registration successful! You can now log in with your credentials.",
+          );
         }
         setPassword("");
         setEmail("");
@@ -214,7 +303,12 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
       if (!response.ok) {
         throw new Error(data.message || "Failed to resend OTP.");
       }
-      setError("A new OTP code has been logged to the server console.");
+      setError("A new verification code has been sent to your email address.");
+      if (data.debugOtp) {
+        setOtp(data.debugOtp);
+      }
+      setOtpCountdown(120);
+      setIsOtpExpired(false);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -245,7 +339,7 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
         throw new Error(data.message || "Request failed.");
       }
 
-      setError(`Password reset OTP code generated! Please check the server logs.`);
+      setError("A verification code has been sent to your email address.");
       setActiveTab("reset");
     } catch (err) {
       setError(err.message);
@@ -265,8 +359,9 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
       return;
     }
 
-    if (password.trim().length < 6) {
-      setError("New password must be at least 6 characters long.");
+    const pwdError = validatePasswordStrength(password.trim());
+    if (pwdError) {
+      setError(pwdError);
       setLoading(false);
       return;
     }
@@ -275,7 +370,10 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
       const response = await fetch("/api/auth/reset-password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: resetToken.trim(), password: password.trim() }),
+        body: JSON.stringify({
+          token: resetToken.trim(),
+          password: password.trim(),
+        }),
       });
       const data = await response.json();
 
@@ -284,7 +382,9 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
       }
 
       setActiveTab("login");
-      setError("Password reset successful! You can now log in with your new password.");
+      setError(
+        "Password reset successful! You can now log in with your new password.",
+      );
       setPassword("");
       setResetToken("");
     } catch (err) {
@@ -323,11 +423,16 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
 
         {/* Guest Onboarding Mode */}
         {isGuestMode ? (
-          <form onSubmit={handleGuestSubmit} className="flex flex-col gap-4 animate-scale-in">
+          <form
+            onSubmit={handleGuestSubmit}
+            className="flex flex-col gap-4 animate-scale-in"
+          >
             <div className="p-3.5 bg-amber-500/10 border border-amber-500/25 text-amber-200 rounded-2xl text-[11px] font-bold leading-relaxed flex gap-2">
               <span className="text-lg">📢</span>
               <p>
-                <strong>Guest Mode:</strong> Global MMR progress is **locked** in guest sessions. Register to unlock competitive play and save your history!
+                <strong>Guest Mode:</strong> Global MMR progress is **locked**
+                in guest sessions. Register to unlock competitive play and save
+                your history!
               </p>
             </div>
 
@@ -404,11 +509,15 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
 
             {/* Error & Info Alerts */}
             {error && (
-              <div className={`p-3.5 rounded-2xl text-xs font-bold flex items-start gap-2 animate-scale-in border text-left ${
-                error.includes("successful") || error.includes("generated") || error.includes("detected")
-                  ? "bg-emerald-500/10 border-emerald-500/25 text-emerald-200"
-                  : "bg-rose-500/10 border-rose-500/25 text-rose-200"
-              }`}>
+              <div
+                className={`p-3.5 rounded-2xl text-xs font-bold flex items-start gap-2 animate-scale-in border text-left ${
+                  error.includes("successful") ||
+                  error.includes("generated") ||
+                  error.includes("detected")
+                    ? "bg-emerald-500/10 border-emerald-500/25 text-emerald-200"
+                    : "bg-rose-500/10 border-rose-500/25 text-rose-200"
+                }`}
+              >
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <p className="leading-relaxed">{error}</p>
               </div>
@@ -416,16 +525,24 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
 
             {/* Login & Registration Form Panel */}
             {(activeTab === "login" || activeTab === "register") && (
-              <form onSubmit={handleAuthSubmit} className="flex flex-col gap-4 text-left animate-scale-in">
+              <form
+                onSubmit={handleAuthSubmit}
+                className="flex flex-col gap-4 text-left animate-scale-in"
+              >
                 <div className="flex flex-col gap-1.5">
                   <label className="text-[10px] uppercase tracking-wider font-extrabold text-slate-400 flex items-center gap-1">
-                    <User className="w-3.5 h-3.5" /> Username
+                    <User className="w-3.5 h-3.5" />{" "}
+                    {activeTab === "login" ? "Username or Email" : "Username"}
                   </label>
                   <input
                     type="text"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    placeholder="Enter your username..."
+                    placeholder={
+                      activeTab === "login"
+                        ? "Enter your username or email..."
+                        : "Choose a username..."
+                    }
                     disabled={loading}
                     className="w-full bg-brand-dark/60 border border-brand-border text-white rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all placeholder:text-slate-500 font-medium"
                   />
@@ -434,7 +551,8 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
                 {activeTab === "register" && (
                   <div className="flex flex-col gap-1.5">
                     <label className="text-[10px] uppercase tracking-wider font-extrabold text-slate-400 flex items-center gap-1">
-                      <Mail className="w-3.5 h-3.5" /> Email (For Password Reset)
+                      <Mail className="w-3.5 h-3.5" /> Email (For Password
+                      Reset)
                     </label>
                     <input
                       type="email"
@@ -469,10 +587,38 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
                     type="password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder={activeTab === "login" ? "Enter your password..." : "At least 6 characters..."}
+                    placeholder={
+                      activeTab === "login"
+                        ? "Enter your password..."
+                        : "**********"
+                    }
                     disabled={loading}
                     className="w-full bg-brand-dark/60 border border-brand-border text-white rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all placeholder:text-slate-500 font-medium"
                   />
+                  {activeTab === "register" && (
+                    <ul className="text-xs font-bold leading-normal mt-2.5 space-y-1.5 bg-brand-dark/40 border border-brand-border/40 p-3.5 rounded-2xl">
+                      <p className="text-[11px] text-slate-400 uppercase tracking-wider font-extrabold mb-1">
+                        Password Requirements
+                      </p>
+                      {[
+                        { label: "At least 6 characters", met: password.length >= 6 },
+                        { label: "At least 1 uppercase letter", met: /[A-Z]/.test(password) },
+                        { label: "At least 1 number", met: /[0-9]/.test(password) },
+                        { label: "At least 1 special character (!, @, #, etc.)", met: /[^a-zA-Z0-9]/.test(password) }
+                      ].map((rule, idx) => (
+                        <li key={idx} className="flex items-center gap-2">
+                          {rule.met ? (
+                            <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+                          ) : (
+                            <X className="w-4 h-4 text-rose-500 shrink-0" />
+                          )}
+                          <span className={rule.met ? "text-emerald-400/90 transition-colors duration-200" : "text-slate-400 transition-colors duration-200"}>
+                            {rule.label}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
 
                 <button
@@ -481,24 +627,34 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
                   className="btn-neon-primary rounded-xl py-3.5 text-xs font-black uppercase tracking-wider mt-2 cursor-pointer flex items-center justify-center gap-2 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Sparkles className="w-4 h-4 fill-white/10" />
-                  {loading ? "Please wait..." : activeTab === "login" ? "Log In" : "Register"}
+                  {loading
+                    ? "Please wait..."
+                    : activeTab === "login"
+                      ? "Log In"
+                      : "Register"}
                 </button>
               </form>
             )}
 
             {/* Forgot Password Sub-tab Panel */}
             {activeTab === "forgot" && (
-              <form onSubmit={handleForgotPasswordSubmit} className="flex flex-col gap-4 text-left animate-scale-in">
+              <form
+                onSubmit={handleForgotPasswordSubmit}
+                className="flex flex-col gap-4 text-left animate-scale-in"
+              >
                 <div className="p-3.5 bg-emerald-500/10 border border-emerald-500/20 text-slate-300 rounded-2xl text-[11px] font-semibold leading-relaxed flex gap-2">
                   <span className="text-base shrink-0 mt-0.5">ℹ️</span>
                   <p>
-                    Enter your registered **Email address** below. We will generate a secure reset OTP code and output it inside the backend server console logs.
+                    Enter your registered **Email address** below. We will
+                    generate a secure reset OTP code and output it inside the
+                    backend server console logs.
                   </p>
                 </div>
 
                 <div className="flex flex-col gap-1.5">
                   <label className="text-[10px] uppercase tracking-wider font-extrabold text-slate-400 flex items-center gap-1">
-                    <Mail className="w-3.5 h-3.5" /> Your Registered Email Address
+                    <Mail className="w-3.5 h-3.5" /> Your Registered Email
+                    Address
                   </label>
                   <input
                     type="email"
@@ -535,16 +691,22 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
 
             {/* Reset Password Sub-tab Panel */}
             {activeTab === "reset" && (
-              <form onSubmit={handleResetPasswordSubmit} className="flex flex-col gap-4 text-left animate-scale-in">
+              <form
+                onSubmit={handleResetPasswordSubmit}
+                className="flex flex-col gap-4 text-left animate-scale-in"
+              >
                 <div className="flex flex-col gap-1.5">
                   <label className="text-[10px] uppercase tracking-wider font-extrabold text-slate-400 flex items-center gap-1">
-                    <Key className="w-3.5 h-3.5" /> 6-Digit Password Reset OTP Code
+                    <Key className="w-3.5 h-3.5" /> 6-Digit Password Reset OTP
+                    Code
                   </label>
                   <input
                     type="text"
                     maxLength={6}
                     value={resetToken}
-                    onChange={(e) => setResetToken(e.target.value.replace(/\D/g, ""))}
+                    onChange={(e) =>
+                      setResetToken(e.target.value.replace(/\D/g, ""))
+                    }
                     placeholder="e.g. 123456"
                     disabled={loading}
                     className="w-full bg-slate-900 border border-slate-700 text-white rounded-xl px-4 py-3 text-center text-lg font-black tracking-widest focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary transition-all font-mono"
@@ -590,11 +752,15 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
 
             {/* Verify OTP Tab Panel */}
             {activeTab === "verify_otp" && (
-              <form onSubmit={handleVerifyOtpSubmit} className="flex flex-col gap-4 text-left animate-scale-in">
+              <form
+                onSubmit={handleVerifyOtpSubmit}
+                className="flex flex-col gap-4 text-left animate-scale-in"
+              >
                 <div className="p-3.5 bg-emerald-500/10 border border-emerald-500/20 text-slate-200 rounded-2xl text-[11px] font-semibold leading-relaxed flex gap-2">
                   <span className="text-base shrink-0 mt-0.5">✉️</span>
                   <p>
-                    A 6-digit **OTP code** has been generated for your account. Please check your console logs, and enter the code below to verify your account.
+                    Please enter the 6-digit verification code sent to your
+                    email address to activate your account.
                   </p>
                 </div>
 
@@ -608,14 +774,27 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
                     value={otp}
                     onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
                     placeholder="e.g. 123456"
-                    disabled={loading}
+                    disabled={loading || isOtpExpired}
                     className="w-full bg-slate-900 border border-slate-700 text-white rounded-xl px-4 py-3 text-center text-lg font-black tracking-widest focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary transition-all font-mono"
                   />
+                  <div className="flex justify-between items-center text-[10px] uppercase tracking-wider font-extrabold text-slate-400 mt-1">
+                    <span>Code Validity:</span>
+                    <span
+                      className={
+                        otpCountdown <= 30
+                          ? "text-rose-500 animate-pulse font-black"
+                          : "text-emerald-400 font-bold"
+                      }
+                    >
+                      {Math.floor(otpCountdown / 60)}:
+                      {(otpCountdown % 60).toString().padStart(2, "0")}
+                    </span>
+                  </div>
                 </div>
 
                 <button
                   type="submit"
-                  disabled={loading || otp.length !== 6}
+                  disabled={loading || otp.length !== 6 || isOtpExpired}
                   className="btn-neon-primary rounded-xl py-3.5 text-xs font-black uppercase tracking-wider mt-2 cursor-pointer flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Shield className="w-4 h-4" /> Verify Account
@@ -647,18 +826,27 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
             {/* Google Sign-In & Guest Controls on main forms */}
             {(activeTab === "login" || activeTab === "register") && (
               <>
-                <div className="flex items-center gap-3 my-1">
-                  <div className="h-px bg-brand-border/40 flex-1" />
-                  <span className="text-[9px] uppercase tracking-widest font-extrabold text-slate-400">or</span>
-                  <div className="h-px bg-brand-border/40 flex-1" />
-                </div>
+                {googleClientId && (
+                  <>
+                    <div className="flex items-center gap-3 my-1">
+                      <div className="h-px bg-brand-border/40 flex-1" />
+                      <span className="text-[9px] uppercase tracking-widest font-extrabold text-slate-400">
+                        or
+                      </span>
+                      <div className="h-px bg-brand-border/40 flex-1" />
+                    </div>
 
-                {/* Google Sign-In secure API target container */}
-                <div className="w-full flex justify-center h-[44px]">
-                  <div id="google-signin-btn" className="w-full relative z-30" />
-                </div>
+                    {/* Google Sign-In secure API target container */}
+                    <div className="w-full flex justify-center h-[44px]">
+                      <div
+                        id="google-signin-btn"
+                        className="w-full relative z-30"
+                      />
+                    </div>
 
-                <div className="h-px bg-brand-border/40 my-1" />
+                    <div className="h-px bg-brand-border/40 my-1" />
+                  </>
+                )}
 
                 {/* Switch to Guest Session Link */}
                 <button
@@ -666,7 +854,8 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
                   onClick={() => setIsGuestMode(true)}
                   className="text-slate-400 hover:text-brand-primary text-xs font-black uppercase tracking-wider text-center transition-colors cursor-pointer flex items-center justify-center gap-1.5 py-1 bg-transparent border-none"
                 >
-                  <PlayCircle className="w-4 h-4" /> Play as Guest without Account
+                  <PlayCircle className="w-4 h-4" /> Play as Guest without
+                  Account
                 </button>
               </>
             )}

@@ -31,16 +31,71 @@ const rateLimit = require('express-rate-limit');
 const db = require('./db/db');
 const authRoutes = require('./db/authRoutes');
 const gameRoutes = require('./db/gameRoutes');
+const analyticsRoutes = require('./db/analyticsRoutes');
 const { JWT_SECRET } = require('./db/authMiddleware');
 
 const app = express();
+app.disable('x-powered-by');
+
+// Security Headers Middleware to resolve ZAP scan alerts
+app.use((req, res, next) => {
+  // Prevent clickjacking
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  
+  // Prevent MIME-sniffing
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  
+  // Strict Transport Security (HSTS)
+  res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  
+  // Content Security Policy (CSP) with fallback support
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; " +
+    "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://accounts.google.com/gsi/client; " +
+    "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style https://fonts.googleapis.com; " +
+    "img-src 'self' data: https://*.googleusercontent.com https://lh3.googleusercontent.com https://accounts.google.com; " +
+    "frame-src 'self' https://accounts.google.com; " +
+    "connect-src 'self' ws: wss: http: https:; " +
+    "object-src 'none'; " +
+    "base-uri 'self';"
+  );
+  
+  next();
+});
+
 const server = http.createServer(app);
+
+// Configure Server with dynamic CORS origin to prevent Cross-Domain Misconfiguration
+// and restrict transport to WebSockets to prevent Session ID exposure in URL rewrites
 const io = new Server(server, {
   cors: {
-    origin: "*",
-    methods: ["GET", "POST"]
-  }
+    origin: (origin, callback) => {
+      // Allow requests with no origin (like mobile apps, curl, or same-origin)
+      if (!origin) {
+        return callback(null, true);
+      }
+      
+      const allowedOrigins = [
+        'http://localhost',
+        'http://127.0.0.1',
+        'http://192.168'
+      ];
+      
+      const isAllowed = allowedOrigins.some(o => origin.startsWith(o));
+      if (isAllowed) {
+        callback(null, true);
+      } else {
+        callback(new Error('Not allowed by CORS'));
+      }
+    },
+    methods: ["GET", "POST"],
+    credentials: true
+  },
+  transports: ["websocket"]
 });
+
+app.set('io', io);
 
 // Rate limiters to protect routes against Brute Force & Denial of Service attacks
 const authLimiter = rateLimit({
@@ -85,6 +140,9 @@ app.use('/api/auth', authRoutes);
 app.use('/api/game/singleplayer/question', gameplayLimiter);
 app.use('/api/game', gameRoutes);
 
+// Mount analytics API
+app.use('/api/analytics', analyticsRoutes);
+
 // Serve static assets from 'public' directory
 app.use(express.static('public'));
 
@@ -119,6 +177,12 @@ io.use((socket, next) => {
   const cookieHeader = socket.request.headers.cookie;
   let token = null;
 
+  const authNickname = (socket.handshake.auth && socket.handshake.auth.nickname) || 
+                       (socket.handshake.query && socket.handshake.query.nickname);
+  const getGuestName = () => {
+    return authNickname && authNickname.trim() ? authNickname.trim().substring(0, 16) : `Guest ${playerCounter++}`;
+  };
+
   if (cookieHeader) {
     const parsedCookie = cookieHeader
       .split(';')
@@ -134,7 +198,7 @@ io.use((socket, next) => {
       if (err) {
         // Fallback to Guest if token is invalid
         socket.userId = null;
-        socket.username = `Guest ${playerCounter++}`;
+        socket.username = getGuestName();
         socket.isGuest = true;
         socket.mmr = 1000;
         socket.league = 'Bronze V';
@@ -150,7 +214,7 @@ io.use((socket, next) => {
   } else {
     // Fallback to Guest if no token provided (allows low-friction onboarding)
     socket.userId = null;
-    socket.username = `Guest ${playerCounter++}`;
+    socket.username = getGuestName();
     socket.isGuest = true;
     socket.mmr = 1000;
     socket.league = 'Bronze V';
@@ -164,6 +228,20 @@ io.use((socket, next) => {
 db.getDB()
   .then(() => console.log("Database initialized successfully."))
   .catch(err => console.error("Failed to initialize database:", err));
+
+// Helper for logging analytics events directly on the server
+async function logServerEvent(sessionId, userId, username, eventType, eventData) {
+  try {
+    const database = await db.getDB();
+    await database.run(
+      `INSERT INTO analytics_events (session_id, user_id, username, event_type, event_data)
+       VALUES (?, ?, ?, ?, ?)`,
+      [sessionId || 'socket_session', userId || null, username || null, eventType, eventData ? JSON.stringify(eventData) : null]
+    );
+  } catch (err) {
+    console.error("Failed to log server analytics event:", err);
+  }
+}
 
 // Background ranked matchmaking ticker (running every 3 seconds)
 setInterval(() => {
@@ -278,6 +356,9 @@ function createRankedRoom(p1Id, p2Id) {
     const room = rooms[roomId];
     console.log(`[Ranked] Match formed! ${room.players[p1Id]} (${socket1.mmr || 1000} MMR) vs ${room.players[p2Id]} (${socket2.mmr || 1000} MMR) in ${roomId}`);
 
+    logServerEvent(socket1.sessionId, socket1.userId, socket1.username, 'MULTIPLAYER_MATCH', { match_type: 'ranked', role: 'player1', room_id: roomId });
+    logServerEvent(socket2.sessionId, socket2.userId, socket2.username, 'MULTIPLAYER_MATCH', { match_type: 'ranked', role: 'player2', room_id: roomId });
+
     // Emit matchFound to both clients
     io.to(roomId).emit('matchFound', { roomId });
 
@@ -294,6 +375,11 @@ function createRankedRoom(p1Id, p2Id) {
 
 
 io.on('connection', async (socket) => {
+  // Capture sessionId passed from client
+  socket.sessionId = (socket.handshake.auth && socket.handshake.auth.sessionId) || 
+                     (socket.handshake.query && socket.handshake.query.sessionId) || 
+                     'socket_' + socket.id;
+
   // Rate limiting for socket actions (Security measure: Max 10 actions per second)
   socket.actionCount = 0;
   socket.lastActionReset = Date.now();
@@ -447,6 +533,9 @@ io.on('connection', async (socket) => {
         const room = rooms[roomId];
         console.log(`Arena formed: ${room.players[p1Id]} vs ${room.players[p2Id]} in ${roomId}`);
 
+        logServerEvent(socket1.sessionId, socket1.userId, socket1.username, 'MULTIPLAYER_MATCH', { match_type: 'casual', role: 'player1', room_id: roomId });
+        logServerEvent(socket2.sessionId, socket2.userId, socket2.username, 'MULTIPLAYER_MATCH', { match_type: 'casual', role: 'player2', room_id: roomId });
+
         // Emit matchFound to both clients
         io.to(roomId).emit('matchFound', { roomId });
 
@@ -575,6 +664,12 @@ io.on('connection', async (socket) => {
 
     console.log(`[Custom] Player ${players[p2Id]} joined custom room ${customRoom.id}`);
 
+    const socket1 = io.sockets.sockets.get(p1Id);
+    if (socket1) {
+      logServerEvent(socket1.sessionId, socket1.userId, socket1.username, 'MULTIPLAYER_MATCH', { match_type: 'custom', role: 'player1', room_id: customRoom.id });
+    }
+    logServerEvent(socket.sessionId, socket.userId, socket.username, 'MULTIPLAYER_MATCH', { match_type: 'custom', role: 'player2', room_id: customRoom.id });
+
     // Emit matchFound to both clients
     io.to(customRoom.id).emit('matchFound', { 
       roomId: customRoom.id,
@@ -620,33 +715,48 @@ io.on('connection', async (socket) => {
 
     if (!room.currentRound.active && room.pendingTeams.length < 2 && !alreadySubmitted) {
       // Region Filter validation for Custom Rooms
-      if (room.isCustom && room.regionFilter && room.regionFilter !== 'all') {
-        try {
-          const teamObj = await db.getDB().then(d => d.get("SELECT league FROM teams WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) OR LOWER(TRIM(display_name)) = LOWER(TRIM(?))", [team, team]));
-          if (teamObj) {
-            const league = teamObj.league;
-            const filter = room.regionFilter; // 'europe', 'asia', 'americas'
-            
-            let isAllowed = false;
-            if (filter === 'europe') {
-              isAllowed = ["English Premier League", "Spanish La Liga", "Italian Serie A", "German Bundesliga", "French Ligue 1", "Dutch Eredivisie", "Portuguese Primeira Liga", "Turkish Süper Lig"].includes(league);
-            } else if (filter === 'asia') {
-              isAllowed = ["Saudi Pro League"].includes(league);
-            } else if (filter === 'americas') {
-              isAllowed = ["Major League Soccer (MLS)"].includes(league);
-            }
-            
-            if (!isAllowed) {
-              let regionName = "Europe";
-              if (filter === 'asia') regionName = "Asia & Middle East";
-              if (filter === 'americas') regionName = "Americas (MLS)";
+      if (room.isCustom && room.regionFilter) {
+        const filters = Array.isArray(room.regionFilter) ? room.regionFilter : [room.regionFilter];
+        const hasAll = filters.includes('all') || filters.length === 0;
+
+        if (!hasAll) {
+          try {
+            const teamObj = await db.getDB().then(d => d.get("SELECT league FROM teams WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) OR LOWER(TRIM(display_name)) = LOWER(TRIM(?))", [team, team]));
+            if (teamObj) {
+              const league = teamObj.league;
+              let isAllowed = false;
+              const allowedLeagues = [];
               
-              socket.emit('matchmakingError', `⚠️ Only teams from the ${regionName} leagues can be selected in this room. "${team}" is not in this region!`);
-              return;
+              filters.forEach(f => {
+                if (f === 'europe') {
+                  allowedLeagues.push("English Premier League", "Spanish La Liga", "Italian Serie A", "German Bundesliga", "French Ligue 1", "Dutch Eredivisie", "Portuguese Primeira Liga", "Turkish Süper Lig");
+                } else if (f === 'asia') {
+                  allowedLeagues.push("Saudi Pro League");
+                } else if (f === 'americas') {
+                  allowedLeagues.push("Major League Soccer (MLS)");
+                } else {
+                  // Direct match for individual custom league selection
+                  allowedLeagues.push(f);
+                }
+              });
+              
+              isAllowed = allowedLeagues.includes(league);
+              
+              if (!isAllowed) {
+                const regionNames = filters.map(f => {
+                  if (f === 'europe') return 'Europe';
+                  if (f === 'asia') return 'Asia & Middle East';
+                  if (f === 'americas') return 'Americas (MLS)';
+                  return f;
+                }).join(', ');
+                
+                socket.emit('matchmakingError', `⚠️ Only teams from the selected league(s)/region(s) [${regionNames}] can be selected in this room. "${team}" is not allowed!`);
+                return;
+              }
             }
+          } catch (err) {
+            console.error("Error validating custom room region filter:", err);
           }
-        } catch (err) {
-          console.error("Error validating custom room region filter:", err);
         }
       }
 
@@ -753,8 +863,6 @@ function calculateDynamicDamage(marketValue) {
   }
 }
 
-  // Handle player guess submission
-  // Handle player guess submission
   socket.on('submitGuess', async (guess) => {
     if (!socket.activeRoom || !rooms[socket.activeRoom]) return;
     const room = rooms[socket.activeRoom];
@@ -769,6 +877,15 @@ function calculateDynamicDamage(marketValue) {
       // Find matching player details
       const correctPlayerDetails = room.currentRound.allValidAnswers.find(p => p.name.toLowerCase() === formattedGuess);
       
+      logServerEvent(socket.sessionId, socket.userId, socket.username, 'GUESS_SUBMIT', {
+        game_mode: 'multiplayer',
+        match_type: room.isRanked ? 'ranked' : (room.isCustom ? 'custom' : 'casual'),
+        player_name: correctPlayerDetails ? correctPlayerDetails.name : guess,
+        correct: true,
+        team_a: room.currentRound.team1,
+        team_b: room.currentRound.team2
+      });
+
       let damageDealt = 0;
       let playerTier = "";
       
@@ -830,6 +947,15 @@ function calculateDynamicDamage(marketValue) {
         }, 5000);
       }
     } else {
+      logServerEvent(socket.sessionId, socket.userId, socket.username, 'GUESS_SUBMIT', {
+        game_mode: 'multiplayer',
+        match_type: room.isRanked ? 'ranked' : (room.isCustom ? 'custom' : 'casual'),
+        player_name: guess,
+        correct: false,
+        team_a: room.currentRound.team1,
+        team_b: room.currentRound.team2
+      });
+
       socket.emit('incorrectGuess', guess);
     }
   });

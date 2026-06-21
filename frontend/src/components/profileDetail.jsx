@@ -1,5 +1,5 @@
 import React from "react";
-import { Shield, User, Trophy, UserPlus, ArrowLeft } from "lucide-react";
+import { Shield, User, Trophy, UserPlus, ArrowLeft, Activity } from "lucide-react";
 
 // Helper: Initials calculation
 const getInitials = (name) => {
@@ -43,6 +43,7 @@ export default function ProfileDetail({
   handleSaveName,
   onBack,
   onSignUpLogin,
+  onShowAnalytics,
 }) {
   return (
     <div className="flex-1 w-full max-w-5xl mx-auto flex flex-col justify-center py-6 px-4 md:px-8 relative z-20 animate-scale-in">
@@ -201,6 +202,15 @@ export default function ProfileDetail({
               </p>
             )}
           </div>
+
+          {!isGuestSession && user && user.is_admin === 1 && (
+            <button
+              onClick={onShowAnalytics}
+              className="w-full bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white text-xs font-black uppercase tracking-wider py-3 rounded-xl transition-all shadow-md active:translate-y-[1px] cursor-pointer flex items-center justify-center gap-1.5 mt-2"
+            >
+              <Activity className="w-4 h-4" /> View Live Telemetry Analytics
+            </button>
+          )}
 
           {isGuestSession && (
             <p className="text-[9px] text-amber-500/80 font-bold text-left italic leading-normal">
