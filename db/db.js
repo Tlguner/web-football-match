@@ -53,6 +53,20 @@ async function getDB() {
         await dbConnection.run("ALTER TABLE users ADD COLUMN singleplayer_highscore INTEGER DEFAULT 0;");
         console.log("[Migration] Added 'singleplayer_highscore' column to 'users' table.");
       }
+      if (!columnNames.includes("otp_code")) {
+        await dbConnection.run("ALTER TABLE users ADD COLUMN otp_code TEXT;");
+        console.log("[Migration] Added 'otp_code' column to 'users' table.");
+      }
+      if (!columnNames.includes("otp_expires")) {
+        await dbConnection.run("ALTER TABLE users ADD COLUMN otp_expires DATETIME;");
+        console.log("[Migration] Added 'otp_expires' column to 'users' table.");
+      }
+      if (!columnNames.includes("is_verified")) {
+        await dbConnection.run("ALTER TABLE users ADD COLUMN is_verified INTEGER DEFAULT 0;");
+        // For backwards compatibility, set existing users to verified
+        await dbConnection.run("UPDATE users SET is_verified = 1 WHERE is_verified IS NULL OR is_verified = 0;");
+        console.log("[Migration] Added 'is_verified' column to 'users' table and migrated existing accounts.");
+      }
 
       // Automatically migrate team leagues to precise categories
       const sampleTeam = await dbConnection.get("SELECT league FROM teams LIMIT 1;");
@@ -151,7 +165,7 @@ async function getAllPlayerNames() {
 async function getAllTeamNames() {
   try {
     const db = await getDB();
-    const rows = await db.all("SELECT COALESCE(display_name, name) as team_name FROM teams ORDER BY team_name ASC");
+    const rows = await db.all("SELECT DISTINCT COALESCE(display_name, name) as team_name FROM teams ORDER BY team_name ASC");
     return rows.map(r => r.team_name);
   } catch (err) {
     console.error("Error fetching all team names:", err);

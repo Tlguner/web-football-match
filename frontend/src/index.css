@@ -2,14 +2,14 @@
 @import "tailwindcss";
 
 @theme {
-  --color-brand-dark: #090412;       /* Deep dusky vice night */
-  --color-brand-card: #140a26;       /* Dusky violet-purple cards */
-  --color-brand-border: #2d1a4d;     /* Deep purple-slate borders */
-  --color-brand-primary: #ff2a85;    /* Soft neon magenta/pink */
-  --color-brand-secondary: #00f0ff;  /* Electric miami cyan */
-  --color-brand-accent: #f59e0b;     /* Golden trophy accent */
+  --color-brand-dark: #0a0f0d;       /* Deep grass/pitch dark green */
+  --color-brand-card: #121e17;       /* Deep forest grass cards */
+  --color-brand-border: #1e3527;     /* Tactical pitch border green */
+  --color-brand-primary: #10b981;    /* Vibrant neon pitch grass green (Emerald) */
+  --color-brand-secondary: #fbbf24;  /* Shining trophy gold */
+  --color-brand-accent: #f59e0b;     /* Deep golden accent */
   --color-brand-light: #f8fafc;      /* Ice white text */
-  --color-brand-textMuted: #cbd5e1;  /* Soft lavender-grey text */
+  --color-brand-textMuted: #cbd5e1;  /* Soft grey text */
   
   --font-sans: 'Outfit', sans-serif;
   
@@ -31,19 +31,36 @@
 body {
   @apply bg-brand-dark text-brand-light font-sans antialiased overflow-x-hidden min-h-screen selection:bg-brand-primary selection:text-brand-dark;
   
-  /* Vibrant, brightened Miami Vice fuchsia/purple/indigo sunset background */
-  background-image: radial-gradient(circle at 50% 25%, #d946ef 0%, #8b5cf6 40%, #4c1d95 75%, #1e1b4b 100%);
+  /* Vibrant, premium stadium grass pitch gradient: brighter green at the top representing pitch floodlights, transitioning to deep turf green */
+  background-image: radial-gradient(circle at 50% 0%, rgba(16, 185, 129, 0.60) 0%, rgba(12, 75, 46, 0.95) 30%, #06361e 65%, #032212 100%);
   background-attachment: fixed;
+  position: relative;
 }
 
-/* Hyper-Premium Vice-Theme Glassmorphism Panel */
+/* Subtle chalk grid pattern representing a tactics board or field markings */
+body::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-image: 
+    linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 40px 40px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Hyper-Premium Football-Theme Glassmorphism Panel */
 .glass-panel {
-  background: rgba(22, 12, 42, 0.72);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 42, 133, 0.15); /* Soft neon pink outline */
-  box-shadow: 0 25px 60px 0 rgba(0, 0, 0, 0.65), inset 0 1px 1px rgba(255, 255, 255, 0.05);
-  transition: all 0.4s cubic-bezier(0.25, 0.8, 0.25, 1); /* Soft transition */
+  background: rgba(16, 38, 26, 0.65);
+  backdrop-filter: blur(25px);
+  -webkit-backdrop-filter: blur(25px);
+  border: 1px solid rgba(16, 185, 129, 0.35); /* Soft neon emerald outline */
+  box-shadow: 0 25px 60px 0 rgba(0, 0, 0, 0.60), inset 0 1px 1px rgba(255, 255, 255, 0.05);
+  transition: all 0.4s cubic-bezier(0.25, 0.8, 0.25, 1);
   color: #f8fafc !important; /* Premium light text inside cards */
 }
 
@@ -57,18 +74,17 @@ body {
 
 .glass-panel .text-brand-textMuted,
 .glass-panel .text-brand-textMuted p {
-  color: #cbd5e1; /* Muted grey/lavender for card descriptions */
+  color: #cbd5e1; /* Muted grey for card descriptions */
 }
 
 .glass-panel:hover {
-  border-color: rgba(0, 240, 255, 0.4); /* Neon cyan hover border transition */
-  box-shadow: 0 25px 60px 0 rgba(0, 240, 255, 0.08), 0 30px 70px 0 rgba(0, 0, 0, 0.7);
+  border-color: rgba(251, 191, 36, 0.4); /* Neon gold hover border transition */
+  box-shadow: 0 25px 60px 0 rgba(251, 191, 36, 0.05), 0 30px 70px 0 rgba(0, 0, 0, 0.8);
   transform: translateY(-2px);
 }
-
 .glass-card {
-  background: rgba(20, 10, 38, 0.6);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  background: rgba(22, 53, 35, 0.55);
+  border: 1px solid rgba(16, 185, 129, 0.25);
   color: #f8fafc !important;
 }
 
@@ -78,9 +94,9 @@ body {
 
 /* Style input fields dynamically for cohesive dark mode */
 .glass-panel input {
-  background: rgba(9, 4, 18, 0.7) !important;
+  background: rgba(5, 15, 10, 0.8) !important;
   color: #f8fafc !important;
-  border: 1px solid rgba(255, 42, 133, 0.12) !important;
+  border: 1px solid rgba(16, 185, 129, 0.25) !important;
   transition: all 0.4s ease-in-out !important;
 }
 
@@ -90,33 +106,33 @@ body {
 
 .glass-panel input:focus {
   border-color: var(--color-brand-secondary) !important;
-  box-shadow: 0 0 12px rgba(0, 240, 255, 0.2) !important;
+  box-shadow: 0 0 12px rgba(251, 191, 36, 0.25) !important;
   outline: none;
 }
 
 /* Style unselected buttons for cohesive dark mode */
 .glass-panel button:not(.btn-neon-primary):not(.btn-neon-secondary):not(.bg-brand-primary):not(.bg-brand-accent):not(.bg-rose-500):not(.bg-rose-600):not(.bg-emerald-500):not(.bg-amber-500):not(.bg-slate-100) {
-  background: rgba(255, 255, 255, 0.03) !important;
+  background: rgba(255, 255, 255, 0.02) !important;
   color: #cbd5e1 !important;
-  border: 1px solid rgba(255, 42, 133, 0.08) !important;
+  border: 1px solid rgba(16, 185, 129, 0.2) !important;
   transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1) !important;
 }
 
 .glass-panel button:not(.btn-neon-primary):not(.btn-neon-secondary):not(.bg-brand-primary):not(.bg-brand-accent):not(.bg-rose-500):not(.bg-rose-600):not(.bg-emerald-500):not(.bg-amber-500):not(.bg-slate-100):hover {
-  background: rgba(255, 42, 133, 0.08) !important;
-  border-color: rgba(255, 42, 133, 0.25) !important;
+  background: rgba(16, 185, 129, 0.15) !important;
+  border-color: rgba(16, 185, 129, 0.45) !important;
   color: #f8fafc !important;
 }
 
 /* 🕹️ Tactile 3D Gaming Buttons */
 .btn-neon-primary {
-  @apply bg-pink-500 text-white font-black uppercase tracking-wider cursor-pointer select-none;
-  border-bottom: 4px solid #9d174d; /* Soft dark magenta shadow */
+  @apply bg-emerald-500 text-white font-black uppercase tracking-wider cursor-pointer select-none;
+  border-bottom: 4px solid #047857; /* Deep emerald shadow */
   transition: all 0.15s cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 
 .btn-neon-primary:hover:not(:disabled) {
-  @apply bg-pink-600;
+  @apply bg-emerald-600;
   border-bottom-width: 4px;
 }
 
@@ -126,13 +142,13 @@ body {
 }
 
 .btn-neon-secondary {
-  @apply bg-cyan-400 text-white font-black uppercase tracking-wider cursor-pointer select-none;
-  border-bottom: 4px solid #0891b2; /* Deep cyan base shadow */
+  @apply bg-amber-400 text-brand-dark font-black uppercase tracking-wider cursor-pointer select-none;
+  border-bottom: 4px solid #d97706; /* Deep gold shadow */
   transition: all 0.15s cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 
 .btn-neon-secondary:hover:not(:disabled) {
-  @apply bg-cyan-500;
+  @apply bg-amber-500;
   border-bottom-width: 4px;
 }
 
@@ -166,14 +182,14 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: #090412;
+  background: #0a0f0d;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #2d1a4d;
+  background: #1e3527;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #ff2a85;
+  background: #10b981;
 }

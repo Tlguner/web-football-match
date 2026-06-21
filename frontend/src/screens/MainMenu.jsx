@@ -174,41 +174,41 @@ export default function MainMenu({
         </div>
 
         {/* Ranked Match Card */}
-        <div className="glass-panel p-8 rounded-3xl border border-brand-border/40 flex flex-col items-center justify-between text-center gap-6 group relative overflow-hidden min-h-[280px]">
+        <div className="glass-panel p-8 rounded-3xl border border-brand-primary/30 flex flex-col items-center justify-between text-center gap-6 group relative overflow-hidden min-h-[280px]">
           {isGuestSession && (
             <div className="absolute inset-0 bg-brand-dark/45 backdrop-blur-[1.5px] pointer-events-none z-10" />
           )}
           
           {isGuestSession ? (
             <>
-              <div className="p-4 bg-amber-500/10 text-amber-500 rounded-full relative z-20 shadow-[0_0_20px_rgba(245,158,11,0.1)]">
-                <Lock className="w-8 h-8 text-amber-500" />
+              <div className="p-4 bg-brand-secondary/10 text-brand-secondary rounded-full relative z-20 shadow-[0_0_20px_rgba(251,191,36,0.1)]">
+                <Lock className="w-8 h-8 text-brand-secondary" />
               </div>
 
               <div className="flex flex-col gap-2 relative z-20">
-                <h2 className="text-2xl font-black tracking-wide text-amber-400 uppercase flex items-center justify-center gap-2">
+                <h2 className="text-2xl font-black tracking-wide text-brand-secondary uppercase flex items-center justify-center gap-2">
                   Ranked Match
                 </h2>
-                <p className="text-xs text-slate-350 max-w-[200px] mx-auto leading-relaxed font-bold">
+                <p className="text-xs text-brand-textMuted max-w-[200px] mx-auto leading-relaxed font-bold">
                   Climb the Diamond League! Gain or lose MMR. Guest players cannot join.
                 </p>
-                <div className="mt-1 bg-amber-500/10 border border-amber-500/20 rounded-xl py-1 px-3 inline-block mx-auto">
-                  <span className="text-[10px] uppercase font-bold text-amber-500/80 tracking-wider mr-1.5 font-sans">Your Rating:</span>
-                  <span className="text-xs font-black text-amber-500 font-mono">1000 MMR</span>
+                <div className="mt-1 bg-brand-secondary/10 border border-brand-secondary/20 rounded-xl py-1 px-3 inline-block mx-auto">
+                  <span className="text-[10px] uppercase font-bold text-brand-secondary/80 tracking-wider mr-1.5 font-sans">Your Rating:</span>
+                  <span className="text-xs font-black text-brand-secondary font-mono">1000 MMR</span>
                 </div>
               </div>
 
               <button
                 onClick={() => setScreen("AUTH")}
-                className="w-full bg-amber-500 hover:bg-amber-600 text-brand-dark rounded-2xl py-3.5 text-xs font-black uppercase tracking-widest transition-all duration-300 shadow-[0_4px_15px_rgba(245,158,11,0.25)] active:translate-y-[1px] relative z-20 cursor-pointer"
+                className="w-full btn-neon-primary rounded-2xl py-3.5 text-xs font-black uppercase tracking-widest transition-all duration-300 shadow-[0_4px_20px_rgba(16,185,129,0.25)] active:translate-y-[1px] relative z-20 cursor-pointer"
               >
                 Register & Unlock
               </button>
             </>
           ) : (
             <>
-              <div className="p-4 bg-brand-accent/15 text-brand-accent rounded-full relative z-20 shadow-[0_0_20px_rgba(245,158,11,0.1)] animate-pulse">
-                <Trophy className="w-8 h-8 text-brand-accent fill-brand-accent/10" />
+              <div className="p-4 bg-brand-secondary/15 text-brand-secondary rounded-full relative z-20 shadow-[0_0_20px_rgba(251,191,36,0.15)] animate-pulse">
+                <Trophy className="w-8 h-8 text-brand-secondary fill-brand-secondary/10" />
               </div>
 
               <div className="flex flex-col gap-2 relative z-20">
@@ -218,9 +218,9 @@ export default function MainMenu({
                 <p className="text-xs text-brand-textMuted max-w-[200px] mx-auto leading-relaxed font-bold">
                   Climb the Diamond League leaderboard! Gain MMR for victories, lose rating for defeats.
                 </p>
-                <div className="mt-1 bg-brand-accent/10 border border-brand-accent/20 rounded-xl py-1 px-3 inline-block mx-auto">
+                <div className="mt-1 bg-brand-secondary/10 border border-brand-secondary/20 rounded-xl py-1 px-3 inline-block mx-auto">
                   <span className="text-[10px] uppercase font-bold text-brand-textMuted tracking-wider mr-1.5 font-sans">Your Rating:</span>
-                  <span className="text-xs font-black text-brand-accent font-mono">{user?.mmr || 1000} MMR</span>
+                  <span className="text-xs font-black text-brand-secondary font-mono">{user?.mmr || 1000} MMR</span>
                 </div>
               </div>
 
@@ -234,9 +234,9 @@ export default function MainMenu({
               ) : (
                 <button
                   onClick={onStartRankedMatchmaking}
-                  className="w-full bg-amber-500 hover:bg-amber-600 text-white font-black uppercase tracking-widest rounded-2xl py-3.5 text-xs border-b-4 border-amber-700 active:translate-y-[3px] active:border-b transition-all duration-100 shadow-[0_4px_20px_rgba(245,158,11,0.25)] relative z-30 flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="w-full btn-neon-primary rounded-2xl py-3.5 text-xs font-black uppercase tracking-widest transition-all duration-300 shadow-[0_4px_20px_rgba(16,185,129,0.25)] active:translate-y-[1px] relative z-30 flex items-center justify-center gap-1.5 cursor-pointer"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-white animate-pulse" /> Play Ranked!
+                  <Sparkles className="w-3.5 h-3.5 text-brand-secondary fill-brand-secondary/20 animate-pulse" /> Play Ranked!
                 </button>
               )}
             </>
@@ -244,10 +244,10 @@ export default function MainMenu({
         </div>
 
         {/* Custom Match Card */}
-        <div className="glass-panel p-8 rounded-3xl border border-brand-primary/30 flex flex-col items-center justify-between text-center gap-6 shadow-[0_0_35px_rgba(245,158,11,0.05)] group relative overflow-hidden min-h-[280px]">
+        <div className="glass-panel p-8 rounded-3xl border border-brand-primary/30 flex flex-col items-center justify-between text-center gap-6 shadow-[0_0_35px_rgba(16,185,129,0.05)] group relative overflow-hidden min-h-[280px]">
           
-          <div className="p-4 bg-brand-accent/15 text-brand-accent rounded-full group-hover:scale-115 transition-transform duration-300 shadow-[0_0_20px_rgba(245,158,11,0.15)]">
-            <Users className="w-8 h-8 text-brand-accent" />
+          <div className="p-4 bg-brand-primary/10 text-brand-primary rounded-full group-hover:scale-115 transition-transform duration-300 shadow-[0_0_20px_rgba(16,185,129,0.15)]">
+            <Users className="w-8 h-8 text-brand-primary" />
           </div>
 
           <div className="flex flex-col gap-2">
@@ -261,7 +261,7 @@ export default function MainMenu({
             <div className="w-full flex flex-col gap-2 relative z-30">
               <button
                 onClick={handleCopyCode}
-                className="w-full bg-brand-accent/10 hover:bg-brand-accent/20 border border-brand-accent/30 hover:border-brand-accent/50 rounded-xl p-2.5 text-center text-xs font-black uppercase text-brand-accent tracking-widest cursor-pointer transition-all duration-300 hover:scale-105 active:scale-95 shadow-sm hover:shadow-[0_0_15px_rgba(245,158,11,0.15)] flex items-center justify-center gap-1.5"
+                className="w-full bg-brand-primary/10 hover:bg-brand-primary/20 border border-brand-primary/30 hover:border-brand-primary/50 rounded-xl p-2.5 text-center text-xs font-black uppercase text-brand-primary tracking-widest cursor-pointer transition-all duration-300 hover:scale-105 active:scale-95 shadow-sm hover:shadow-[0_0_15px_rgba(16,185,129,0.15)] flex items-center justify-center gap-1.5"
                 title="Click to copy room code"
               >
                 {copied ? (
@@ -275,7 +275,7 @@ export default function MainMenu({
                 className={`w-full rounded-xl py-2 text-[10px] font-black uppercase tracking-wider transition-all duration-300 cursor-pointer hover:scale-105 active:scale-95 shadow-sm ${
                   copied
                     ? "bg-emerald-500 hover:bg-emerald-600 text-white shadow-[0_0_12px_rgba(16,185,129,0.2)]"
-                    : "bg-slate-100 hover:bg-slate-200 text-slate-800"
+                    : "bg-brand-dark/60 hover:bg-brand-dark/80 border border-brand-border text-brand-textMuted hover:text-brand-light"
                 }`}
               >
                 {copied ? "Copied!" : "Copy Code"}
@@ -285,13 +285,13 @@ export default function MainMenu({
             <div className="w-full flex flex-col gap-2 relative z-30">
               <button
                 onClick={() => setIsCustomModalOpen(true)}
-                className="w-full bg-brand-accent hover:bg-brand-accent/90 text-white font-black uppercase tracking-widest rounded-xl py-2.5 text-xs border-b-4 border-amber-700 active:translate-y-[3px] active:border-b cursor-pointer flex items-center justify-center gap-1.5"
+                className="w-full btn-neon-primary rounded-xl py-2.5 text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-[0_4px_20px_rgba(16,185,129,0.25)]"
               >
-                <Sparkles className="w-3.5 h-3.5 text-white animate-pulse" /> Create Room
+                <Sparkles className="w-3.5 h-3.5 text-brand-secondary animate-pulse" /> Create Room
               </button>
               <button
                 onClick={() => setIsJoinModalOpen(true)}
-                className="w-full bg-brand-dark/40 border border-brand-border/40 hover:bg-brand-dark/60 text-brand-light font-black uppercase tracking-widest rounded-xl py-2 text-xs transition-colors cursor-pointer"
+                className="w-full bg-brand-dark/50 border border-brand-border/60 hover:bg-brand-primary/10 hover:border-brand-primary/50 text-brand-light font-black uppercase tracking-widest rounded-xl py-2 text-xs transition-all cursor-pointer"
               >
                 Join Room
               </button>
@@ -313,23 +313,23 @@ export default function MainMenu({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-dark/80 backdrop-blur-md p-4 animate-fade-in">
           <div className="glass-panel p-6 sm:p-8 rounded-3xl border border-brand-primary/30 max-w-md w-full flex flex-col gap-5 shadow-2xl overflow-y-auto max-h-[90vh] animate-scale-in">
             <div className="text-center">
-              <h3 className="text-xl font-black uppercase tracking-wider text-slate-900 flex items-center justify-center gap-1.5">
-                <Users className="w-5.5 h-5.5 text-brand-accent" /> Setup Custom Match
+              <h3 className="text-xl font-black uppercase tracking-wider text-brand-secondary flex items-center justify-center gap-1.5">
+                <Users className="w-5.5 h-5.5 text-brand-secondary" /> Setup Custom Match
               </h3>
               <p className="text-xs text-brand-textMuted mt-1">Choose the rules to set up the room and invite your friend</p>
             </div>
 
             {/* Game Mode Selector */}
             <div className="flex flex-col gap-2 text-left">
-              <label className="text-xs uppercase tracking-wider font-extrabold text-slate-500">1. Game Mode</label>
+              <label className="text-xs uppercase tracking-wider font-extrabold text-brand-secondary/80">1. Game Mode</label>
               <div className="grid grid-cols-2 gap-3">
                 <button
                   type="button"
                   onClick={() => setCustomGameMode('classic')}
                   className={`p-3 rounded-xl border text-center flex flex-col items-center gap-1 transition-all cursor-pointer ${
                     customGameMode === 'classic'
-                      ? 'border-brand-primary bg-brand-primary/10 text-brand-primary font-black shadow-[0_0_15px_rgba(34,197,94,0.1)]'
-                      : 'border-brand-border/20 bg-slate-50 text-slate-600 hover:bg-slate-100 font-semibold'
+                      ? 'border-brand-primary bg-brand-primary/10 text-brand-primary font-black shadow-[0_0_15px_rgba(34,197,94,0.15)]'
+                      : 'border-brand-border bg-brand-dark/65 text-brand-textMuted hover:bg-brand-primary/10 hover:text-brand-light'
                   }`}
                 >
                   <span className="text-sm">Classic</span>
@@ -340,8 +340,8 @@ export default function MainMenu({
                   onClick={() => setCustomGameMode('survival')}
                   className={`p-3 rounded-xl border text-center flex flex-col items-center gap-1 transition-all cursor-pointer ${
                     customGameMode === 'survival'
-                      ? 'border-brand-primary bg-brand-primary/10 text-brand-primary font-black shadow-[0_0_15px_rgba(34,197,94,0.1)]'
-                      : 'border-brand-border/20 bg-slate-50 text-slate-600 hover:bg-slate-100 font-semibold'
+                      ? 'border-brand-primary bg-brand-primary/10 text-brand-primary font-black shadow-[0_0_15px_rgba(34,197,94,0.15)]'
+                      : 'border-brand-border bg-brand-dark/65 text-brand-textMuted hover:bg-brand-primary/10 hover:text-brand-light'
                   }`}
                 >
                   <span className="text-sm">Health Based (Survival)</span>
@@ -352,11 +352,11 @@ export default function MainMenu({
 
             {/* Region Filter Selector */}
             <div className="flex flex-col gap-2 text-left">
-              <label className="text-xs uppercase tracking-wider font-extrabold text-slate-500">2. Continent/Region Restriction</label>
+              <label className="text-xs uppercase tracking-wider font-extrabold text-brand-secondary/80">2. Continent/Region Restriction</label>
               <div className="grid grid-cols-2 gap-2">
                 {[
                   { value: 'all', label: 'All Teams', desc: 'No restrictions' },
-                  { value: 'europe', label: 'Europe Only', desc: 'Premier League, La Liga, Süper Lig...' },
+                  { value: 'europe', label: 'Europe Only', desc: 'Premier League, La Liga, Super Lig...' },
                   { value: 'americas', label: 'Americas Only', desc: 'Major League Soccer (MLS)' },
                   { value: 'asia', label: 'Asia Only', desc: 'Saudi Pro League' }
                 ].map((opt) => (
@@ -366,8 +366,8 @@ export default function MainMenu({
                     onClick={() => setCustomRegionFilter(opt.value)}
                     className={`p-2 rounded-lg border text-left flex flex-col gap-0.5 transition-all cursor-pointer ${
                       customRegionFilter === opt.value
-                        ? 'border-brand-primary bg-brand-primary/10 text-brand-primary font-black shadow-[0_0_12px_rgba(34,197,94,0.1)]'
-                        : 'border-brand-border/20 bg-slate-50 text-slate-600 hover:bg-slate-100 font-semibold'
+                        ? 'border-brand-primary bg-brand-primary/10 text-brand-primary font-black shadow-[0_0_12px_rgba(34,197,94,0.15)]'
+                        : 'border-brand-border bg-brand-dark/65 text-brand-textMuted hover:bg-brand-primary/10 hover:text-brand-light'
                     }`}
                   >
                     <span className="text-xs font-bold">{opt.label}</span>
@@ -379,12 +379,12 @@ export default function MainMenu({
 
             {/* Player Difficulty Filter */}
             <div className="flex flex-col gap-2 text-left">
-              <label className="text-xs uppercase tracking-wider font-extrabold text-slate-500">3. Player Selection Pool</label>
+              <label className="text-xs uppercase tracking-wider font-extrabold text-brand-secondary/80">3. Player Selection Pool</label>
               <div className="grid grid-cols-3 gap-2">
                 {[
                   { value: 'all', label: 'All Players', desc: 'No limits' },
-                  { value: 'famous', label: 'Famous Only', desc: 'Peak ≥ €10M' },
-                  { value: 'elite', label: 'Elite Only', desc: 'Peak ≥ €30M' }
+                  { value: 'famous', label: 'Famous Only', desc: 'Top 300 Stars' },
+                  { value: 'elite', label: 'Elite Only', desc: 'Elite Superstars' }
                 ].map((opt) => (
                   <button
                     key={opt.value}
@@ -392,8 +392,8 @@ export default function MainMenu({
                     onClick={() => setCustomDifficulty(opt.value)}
                     className={`p-2 rounded-lg border text-center flex flex-col gap-0.5 transition-all cursor-pointer ${
                       customDifficulty === opt.value
-                        ? 'border-brand-primary bg-brand-primary/10 text-brand-primary font-black shadow-[0_0_12px_rgba(34,197,94,0.1)]'
-                        : 'border-brand-border/20 bg-slate-50 text-slate-600 hover:bg-slate-100 font-semibold'
+                        ? 'border-brand-primary bg-brand-primary/10 text-brand-primary font-black shadow-[0_0_12px_rgba(34,197,94,0.15)]'
+                        : 'border-brand-border bg-brand-dark/65 text-brand-textMuted hover:bg-brand-primary/10 hover:text-brand-light'
                     }`}
                   >
                     <span className="text-xs font-bold">{opt.label}</span>
@@ -405,7 +405,7 @@ export default function MainMenu({
 
             {/* Time Limit Selector */}
             <div className="flex flex-col gap-2 text-left">
-              <label className="text-xs uppercase tracking-wider font-extrabold text-slate-500">4. Round Timer Limit</label>
+              <label className="text-xs uppercase tracking-wider font-extrabold text-brand-secondary/80">4. Round Timer Limit</label>
               <div className="grid grid-cols-3 gap-2">
                 {[
                   { value: 15, label: '15s', desc: 'Fast Match' },
@@ -418,8 +418,8 @@ export default function MainMenu({
                     onClick={() => setCustomTimeLimit(opt.value)}
                     className={`p-2 rounded-lg border text-center flex flex-col gap-0.5 transition-all cursor-pointer ${
                       customTimeLimit === opt.value
-                        ? 'border-brand-primary bg-brand-primary/10 text-brand-primary font-black shadow-[0_0_12px_rgba(34,197,94,0.1)]'
-                        : 'border-brand-border/20 bg-slate-50 text-slate-600 hover:bg-slate-100 font-semibold'
+                        ? 'border-brand-primary bg-brand-primary/10 text-brand-primary font-black shadow-[0_0_12px_rgba(34,197,94,0.15)]'
+                        : 'border-brand-border bg-brand-dark/65 text-brand-textMuted hover:bg-brand-primary/10 hover:text-brand-light'
                     }`}
                   >
                     <span className="text-xs font-bold">{opt.label}</span>
@@ -432,7 +432,7 @@ export default function MainMenu({
             {/* Dynamic Game Length Settings */}
             {customGameMode === 'classic' ? (
               <div className="flex flex-col gap-2 text-left">
-                <label className="text-xs uppercase tracking-wider font-extrabold text-slate-500">5. Target Score (Goals)</label>
+                <label className="text-xs uppercase tracking-wider font-extrabold text-brand-secondary/80">5. Target Score (Goals)</label>
                 <div className="grid grid-cols-3 gap-2">
                   {[
                     { value: 1, label: '1 Goal', desc: 'Sudden Death' },
@@ -445,8 +445,8 @@ export default function MainMenu({
                       onClick={() => setCustomTargetScore(opt.value)}
                       className={`p-2 rounded-lg border text-center flex flex-col gap-0.5 transition-all cursor-pointer ${
                         customTargetScore === opt.value
-                          ? 'border-brand-primary bg-brand-primary/10 text-brand-primary font-black shadow-[0_0_12px_rgba(34,197,94,0.1)]'
-                          : 'border-brand-border/20 bg-slate-50 text-slate-600 hover:bg-slate-100 font-semibold'
+                          ? 'border-brand-primary bg-brand-primary/10 text-brand-primary font-black shadow-[0_0_12px_rgba(34,197,94,0.15)]'
+                          : 'border-brand-border bg-brand-dark/65 text-brand-textMuted hover:bg-brand-primary/10 hover:text-brand-light'
                       }`}
                     >
                       <span className="text-xs font-bold">{opt.label}</span>
@@ -457,7 +457,7 @@ export default function MainMenu({
               </div>
             ) : (
               <div className="flex flex-col gap-2 text-left">
-                <label className="text-xs uppercase tracking-wider font-extrabold text-slate-500">5. Starting Health (HP)</label>
+                <label className="text-xs uppercase tracking-wider font-extrabold text-brand-secondary/80">5. Starting Health (HP)</label>
                 <div className="grid grid-cols-3 gap-2">
                   {[
                     { value: 2000, label: '2000 HP', desc: 'Quick Game' },
@@ -470,8 +470,8 @@ export default function MainMenu({
                       onClick={() => setCustomStartingHP(opt.value)}
                       className={`p-2 rounded-lg border text-center flex flex-col gap-0.5 transition-all cursor-pointer ${
                         customStartingHP === opt.value
-                          ? 'border-brand-primary bg-brand-primary/10 text-brand-primary font-black shadow-[0_0_12px_rgba(34,197,94,0.1)]'
-                          : 'border-brand-border/20 bg-slate-50 text-slate-600 hover:bg-slate-100 font-semibold'
+                          ? 'border-brand-primary bg-brand-primary/10 text-brand-primary font-black shadow-[0_0_12px_rgba(34,197,94,0.15)]'
+                          : 'border-brand-border bg-brand-dark/65 text-brand-textMuted hover:bg-brand-primary/10 hover:text-brand-light'
                       }`}
                     >
                       <span className="text-xs font-bold">{opt.label}</span>
@@ -486,7 +486,7 @@ export default function MainMenu({
             <div className="flex gap-3 mt-2">
               <button
                 onClick={() => setIsCustomModalOpen(false)}
-                className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl py-3 text-xs font-black uppercase tracking-wider transition-colors cursor-pointer"
+                className="flex-1 bg-brand-dark/50 hover:bg-brand-dark border border-brand-border/70 text-brand-textMuted hover:text-brand-light rounded-xl py-3 text-xs font-black uppercase tracking-wider transition-all cursor-pointer"
               >
                 Cancel
               </button>
@@ -502,7 +502,7 @@ export default function MainMenu({
                   );
                   setIsCustomModalOpen(false);
                 }}
-                className="flex-1 bg-brand-primary hover:bg-brand-primary/95 text-white font-black uppercase tracking-widest rounded-xl py-3 text-xs border-b-4 border-emerald-700 active:translate-y-[2px] active:border-b cursor-pointer flex items-center justify-center gap-1.5"
+                className="flex-1 btn-neon-primary rounded-xl py-3 text-xs cursor-pointer flex items-center justify-center gap-1.5"
               >
                 Create Room
               </button>
@@ -516,7 +516,7 @@ export default function MainMenu({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-dark/80 backdrop-blur-md p-4 animate-fade-in">
           <div className="glass-panel p-6 sm:p-8 rounded-3xl border border-brand-primary/30 max-w-sm w-full flex flex-col gap-5 shadow-[0_0_50px_rgba(34,197,94,0.2)] animate-scale-in">
             <div className="text-center">
-              <h3 className="text-xl font-black uppercase tracking-wider text-slate-900 flex items-center justify-center gap-1.5">
+              <h3 className="text-xl font-black uppercase tracking-wider text-brand-light flex items-center justify-center gap-1.5">
                 🔑 Join Room
               </h3>
               <p className="text-xs text-brand-textMuted mt-1">Enter the room code created by your friend</p>
@@ -529,7 +529,7 @@ export default function MainMenu({
                 onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
                 placeholder="E.G. AB12C"
                 maxLength={5}
-                className="w-full bg-slate-50 border-2 border-brand-border/30 text-slate-900 rounded-xl px-4 py-3.5 text-center text-lg font-black tracking-widest placeholder:text-slate-400 placeholder:tracking-normal focus:outline-none focus:border-brand-primary transition-all uppercase"
+                className="w-full bg-brand-dark/70 border-2 border-brand-border text-brand-light rounded-xl px-4 py-3.5 text-center text-lg font-black tracking-widest placeholder:text-brand-textMuted/45 placeholder:tracking-normal focus:outline-none focus:border-brand-primary focus:shadow-[0_0_15px_rgba(16,185,129,0.25)] transition-all uppercase"
                 autoFocus
               />
             </div>
@@ -541,7 +541,7 @@ export default function MainMenu({
                   setIsJoinModalOpen(false);
                   setJoinCodeInput("");
                 }}
-                className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl py-3 text-xs font-black uppercase tracking-wider transition-colors cursor-pointer"
+                className="flex-1 bg-brand-dark/50 hover:bg-brand-dark border border-brand-border/70 text-brand-textMuted hover:text-brand-light rounded-xl py-3 text-xs font-black uppercase tracking-wider transition-all cursor-pointer"
               >
                 Cancel
               </button>
@@ -555,7 +555,7 @@ export default function MainMenu({
                     alert("Room code must be 5 characters long!");
                   }
                 }}
-                className="flex-1 bg-brand-primary hover:bg-brand-primary/95 text-white font-black uppercase tracking-widest rounded-xl py-3 text-xs border-b-4 border-emerald-700 active:translate-y-[2px] active:border-b cursor-pointer"
+                className="flex-1 btn-neon-primary rounded-xl py-3 text-xs cursor-pointer"
               >
                 Join
               </button>

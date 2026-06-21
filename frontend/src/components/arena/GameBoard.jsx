@@ -150,9 +150,9 @@ export default function GameBoard({
             <div className="flex justify-between items-center text-[10px] uppercase font-black tracking-widest text-brand-textMuted">
               <span className="flex items-center gap-1.5 text-rose-400">
                 <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
-                HAYATTA KALMA MODU (SURVIVAL)
+                SURVIVAL MODE
               </span>
-              <span>Maksimum {customSettings?.startingHP || 5000} HP</span>
+              <span>Maximum {customSettings?.startingHP || 5000} HP</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {[...players]
@@ -194,7 +194,7 @@ export default function GameBoard({
                           {player.name}{" "}
                           {isSelf && (
                             <span className="text-[9px] bg-brand-primary/20 text-brand-primary px-1 py-0.2 rounded ml-1 font-bold">
-                              SEN
+                            YOU
                             </span>
                           )}
                         </span>
@@ -294,13 +294,13 @@ export default function GameBoard({
                   onChange={handleGuessChange}
                   onKeyDown={handleKeyDown}
                   placeholder="Start typing a player's name (e.g. Lionel)..."
-                  className={`w-full bg-slate-100 border text-slate-900 rounded-xl pl-4 pr-10 py-3 text-sm focus:outline-none focus:ring-2 transition-all placeholder:text-slate-400 ${
+                  className={`w-full bg-brand-dark/75 border text-brand-light rounded-xl pl-4 pr-10 py-3 text-sm focus:outline-none focus:ring-2 transition-all placeholder:text-brand-textMuted/50 ${
                     isPanicMode
                       ? "border-rose-500 ring-2 ring-rose-500/30 shadow-[0_0_15px_rgba(244,63,94,0.15)] animate-shake"
-                      : "border-brand-border/60 focus:ring-brand-primary/30 focus:border-brand-primary"
+                      : "border-brand-border/80 focus:ring-brand-primary/30 focus:border-brand-primary"
                   }`}
                 />
-                <HelpCircle className="w-4 h-4 text-brand-border/80 absolute right-3.5 top-3.5" />
+                <HelpCircle className="w-4 h-4 text-brand-primary/60 absolute right-3.5 top-3.5" />
 
                 {/* Auto-Complete player dropdown - Nested inside relative input container for mobile full-width alignment */}
                 {showSuggestions && suggestions.length > 0 && (
@@ -311,12 +311,12 @@ export default function GameBoard({
                         onClick={() => selectSuggestion(player)}
                         className={`px-4 py-2.5 text-sm cursor-pointer transition-colors flex items-center justify-between ${
                           idx === activeSuggestionIndex
-                            ? "bg-brand-secondary text-white font-semibold shadow-sm"
-                            : "text-slate-800 hover:bg-slate-100"
+                            ? "bg-brand-primary text-brand-dark font-black shadow-sm"
+                            : "text-brand-light hover:bg-brand-primary/10"
                         }`}
                       >
                         <span>{player}</span>
-                        <span className="text-[9px] font-black bg-emerald-500 text-white px-2 py-0.5 rounded uppercase">
+                        <span className="text-[9px] font-black bg-brand-secondary text-brand-dark px-2 py-0.5 rounded uppercase">
                           Guess
                         </span>
                       </li>
@@ -335,16 +335,16 @@ export default function GameBoard({
           </div>
         </div>
       ) : (
-        /* Round Result Reveal Screen */
+        /* Round Reveal Screen */
         <div className="flex flex-col gap-6 relative z-10 animate-scale-in">
           {/* Result Banner Title */}
           <div className="flex flex-col items-center gap-3 text-center border-b border-brand-border/40 pb-5">
             {roundResult.reason === "win" ? (
               <>
-                <div className="p-3 bg-brand-accent/15 border border-brand-accent/20 rounded-2xl text-brand-accent animate-bounce">
-                  <Trophy className="w-8 h-8 fill-brand-accent/10" />
+                <div className="p-3 bg-brand-secondary/15 border border-brand-secondary/20 rounded-2xl text-brand-secondary animate-bounce">
+                  <Trophy className="w-8 h-8 fill-brand-secondary/10" />
                 </div>
-                <h2 className="text-2xl font-black text-brand-accent tracking-wide uppercase">
+                <h2 className="text-2xl font-black text-brand-secondary tracking-wide uppercase">
                   {roundResult.winner} Won the Round!
                 </h2>
                 <div className="bg-brand-card/60 border border-brand-border/40 px-5 py-3 rounded-2xl max-w-sm mt-1">
@@ -355,18 +355,10 @@ export default function GameBoard({
                     {roundResult.answer}
                   </p>
                   {roundResult.playerDetails && (
-                    <div className="flex flex-col gap-1 mt-2 text-[10px] text-slate-300">
+                    <div className="flex flex-col gap-1 mt-2 text-[10px] text-slate-350">
                       <p className="text-brand-primary font-bold">
                         {roundResult.playerDetails.country} •{" "}
                         {roundResult.playerDetails.position}
-                      </p>
-                      <p>
-                        Peak Market Value:{" "}
-                        <span className="font-extrabold text-white">
-                          {formatMarketValue(
-                            roundResult.playerDetails.market_value,
-                          )}
-                        </span>
                       </p>
                     </div>
                   )}
@@ -460,7 +452,7 @@ export default function GameBoard({
                     key={player.name}
                     className={`p-3 rounded-xl border flex flex-col gap-1 transition-all ${
                       isWinnerAnswer
-                        ? "bg-brand-accent/15 border-brand-accent/40 shadow-[0_0_15px_rgba(16,185,129,0.08)]"
+                        ? "bg-brand-secondary/15 border-brand-secondary/40 shadow-[0_0_15px_rgba(16,185,129,0.08)]"
                         : "bg-brand-card/50 border-brand-border/40"
                     }`}
                   >
@@ -469,18 +461,10 @@ export default function GameBoard({
                         {player.name}
                       </span>
                       {isWinnerAnswer && (
-                        <span className="bg-brand-accent text-brand-dark font-extrabold text-[8px] px-1.5 py-0.5 rounded tracking-wide uppercase">
+                        <span className="bg-brand-secondary text-brand-dark font-extrabold text-[8px] px-1.5 py-0.5 rounded tracking-wide uppercase">
                           Winner
                         </span>
                       )}
-                    </div>
-                    <div className="flex justify-between items-center text-[10px] text-brand-textMuted">
-                      <span>
-                        {player.country} • {player.position}
-                      </span>
-                      <span className="text-[9px] bg-brand-primary/10 text-brand-primary px-1.5 py-0.5 rounded font-black tracking-wide">
-                        {formatMarketValue(player.market_value)}
-                      </span>
                     </div>
                   </div>
                 );

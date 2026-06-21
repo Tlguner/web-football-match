@@ -283,20 +283,9 @@ export default function SinglePlayer({ user, isGuestSession, onBack }) {
   const timerRatio = timerSeconds / 15;
   const timeStyles = getTimerStyles();
 
-  // Helper gradient colors for matchup team cards (Miami Vice style)
-  const getCardColor = (teamName) => {
-    let hash = 0;
-    for (let i = 0; i < teamName.length; i++) {
-      hash = teamName.charCodeAt(i) + ((hash << 5) - hash);
-    }
-    const colorClasses = [
-      "from-emerald-950/40 to-teal-950/40 border-emerald-500/30 text-emerald-400 shadow-[0_0_15px_rgba(16,185,129,0.05)]",
-      "from-blue-950/40 to-indigo-950/40 border-blue-500/30 text-blue-400 shadow-[0_0_15px_rgba(59,130,246,0.05)]",
-      "from-purple-950/40 to-indigo-950/40 border-purple-500/30 text-purple-400 shadow-[0_0_15px_rgba(168,85,247,0.05)]",
-      "from-rose-950/40 to-pink-950/40 border-pink-500/30 text-pink-400 shadow-[0_0_15px_rgba(236,72,153,0.05)]",
-      "from-amber-950/40 to-orange-950/40 border-amber-500/30 text-amber-400 shadow-[0_0_15px_rgba(245,158,11,0.05)]",
-    ];
-    return colorClasses[Math.abs(hash) % colorClasses.length];
+  // Helper gradient colors for matchup team cards (sleek, sustainable white-glass style)
+  const getCardColor = () => {
+    return "from-white/10 to-white/5 border-white/20 text-white shadow-[0_0_15px_rgba(255,255,255,0.05)] hover:border-white/40 transition-all duration-300";
   };
 
   return (
@@ -333,12 +322,9 @@ export default function SinglePlayer({ user, isGuestSession, onBack }) {
                 <h3 className="text-lg font-black uppercase text-emerald-400">
                   Easy Mode
                 </h3>
-                <p className="text-xs text-brand-textMuted text-center max-w-[200px] leading-relaxed mt-2">
-                  Sadece dünya çapındaki elit süperstarlar ve en değerli oyuncular sorulur.
+                <p className="text-xs text-brand-textMuted text-center max-w-[200px] leading-relaxed mt-2 font-bold">
+                  Only world-famous superstars and elite legendary players will be asked.
                 </p>
-                <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-lg px-2.5 py-1 mt-2.5 text-[10px] text-emerald-400 font-bold">
-                  Piyasa Değeri ≥ €40M
-                </div>
               </div>
               <button
                 onClick={() => startGame("easy")}
@@ -354,12 +340,9 @@ export default function SinglePlayer({ user, isGuestSession, onBack }) {
                 <h3 className="text-lg font-black uppercase text-amber-400">
                   Normal Mode
                 </h3>
-                <p className="text-xs text-brand-textMuted text-center max-w-[200px] leading-relaxed mt-2">
-                  Tanınmış lig oyuncuları ve orta düzey transfer değerine sahip isimler sorulur.
+                <p className="text-xs text-brand-textMuted text-center max-w-[200px] leading-relaxed mt-2 font-bold">
+                  Standard well-known club players and notable international figures will be asked.
                 </p>
-                <div className="bg-amber-500/10 border border-amber-500/20 rounded-lg px-2.5 py-1 mt-2.5 text-[10px] text-amber-400 font-bold">
-                  Piyasa Değeri €20M - €40M
-                </div>
               </div>
               <button
                 onClick={() => startGame("normal")}
@@ -375,12 +358,9 @@ export default function SinglePlayer({ user, isGuestSession, onBack }) {
                 <h3 className="text-lg font-black uppercase text-rose-450">
                   Hard Mode
                 </h3>
-                <p className="text-xs text-brand-textMuted text-center max-w-[200px] leading-relaxed mt-2">
-                  Daha düşük piyasa değerli ve niş bilgi gerektiren oyuncular sorulur.
+                <p className="text-xs text-brand-textMuted text-center max-w-[200px] leading-relaxed mt-2 font-bold">
+                  Lesser-known squad players requiring niche football trivia knowledge will be asked.
                 </p>
-                <div className="bg-rose-500/10 border border-rose-500/20 rounded-lg px-2.5 py-1 mt-2.5 text-[10px] text-rose-400 font-bold">
-                  {"Piyasa Değeri < €20M"}
-                </div>
               </div>
               <button
                 onClick={() => startGame("hard")}
@@ -491,8 +471,11 @@ export default function SinglePlayer({ user, isGuestSession, onBack }) {
                   </div>
                   <div className="w-full bg-brand-dark/60 h-2 rounded-full overflow-hidden border border-brand-border/40 p-0.5">
                     <div
-                      className={`h-full rounded-full transition-all duration-1000 ease-linear ${timeStyles.barColor}`}
-                      style={{ width: `${timerRatio * 100}%` }}
+                      className={`h-full rounded-full ${timeStyles.barColor}`}
+                      style={{
+                        width: `${timerRatio * 100}%`,
+                        transition: timerSeconds === 15 || timerSeconds === 0 ? "none" : "width 1s linear"
+                      }}
                     />
                   </div>
                 </div>

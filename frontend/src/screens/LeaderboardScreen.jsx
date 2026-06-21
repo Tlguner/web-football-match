@@ -86,17 +86,17 @@ export default function LeaderboardScreen({ onBack }) {
           <div className="bg-brand-accent/20 p-3.5 rounded-2xl text-brand-accent shadow-[0_0_20px_rgba(234,179,8,0.15)] animate-pulse">
             <Trophy className="w-8 h-8 fill-brand-accent/10" />
           </div>
-          <h2 className="text-2xl font-black tracking-wide text-slate-900 uppercase mt-2">
+          <h2 className="text-2xl font-black tracking-wide text-brand-light uppercase mt-2">
             ARENA LEADERBOARD
           </h2>
-          <p className="text-slate-500 text-xs font-semibold uppercase tracking-wider">
+          <p className="text-brand-textMuted/80 text-xs font-semibold uppercase tracking-wider">
             Top 10 Players by Ranked MMR
           </p>
         </div>
 
         {/* Alerts */}
         {error && (
-          <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl text-xs font-bold flex items-start gap-2 animate-scale-in">
+          <div className="p-3.5 bg-rose-500/10 border border-rose-500/20 text-rose-350 rounded-2xl text-xs font-bold flex items-start gap-2 animate-scale-in">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <p className="leading-relaxed">{error}</p>
           </div>
@@ -111,7 +111,7 @@ export default function LeaderboardScreen({ onBack }) {
         ) : rankings.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-center gap-2">
             <span className="text-3xl">👥</span>
-            <p className="text-sm font-extrabold text-slate-700">No Registered Players Yet</p>
+            <p className="text-sm font-extrabold text-brand-light">No Registered Players Yet</p>
             <p className="text-xs text-brand-textMuted">Sign up and win ranked matches to claim the leaderboard first!</p>
           </div>
         ) : (
@@ -143,7 +143,7 @@ export default function LeaderboardScreen({ onBack }) {
                     );
                   } else if (rank === 2) {
                     rankIndicator = (
-                      <div className="flex justify-center text-slate-400 drop-shadow-[0_2px_8px_rgba(148,163,184,0.3)]">
+                      <div className="flex justify-center text-brand-textMuted drop-shadow-[0_2px_8px_rgba(148,163,184,0.2)]">
                         <Medal className="w-5 h-5 fill-slate-400/20" />
                       </div>
                     );
@@ -155,7 +155,7 @@ export default function LeaderboardScreen({ onBack }) {
                     );
                   } else {
                     rankIndicator = (
-                      <div className="text-center font-mono font-black text-slate-500 text-xs">
+                      <div className="text-center font-mono font-black text-brand-textMuted text-xs">
                         #{rank}
                       </div>
                     );
@@ -164,8 +164,8 @@ export default function LeaderboardScreen({ onBack }) {
                   return (
                     <tr
                       key={player.username}
-                      className={`border-b border-brand-border/10 hover:bg-slate-50/50 transition-colors ${
-                        rank <= 3 ? "font-bold text-slate-900" : "text-slate-700"
+                      className={`border-b border-brand-border/10 hover:bg-brand-primary/10 transition-colors ${
+                        rank <= 3 ? "font-bold text-brand-light" : "text-brand-textMuted"
                       }`}
                     >
                       <td className="py-3.5 px-2">{rankIndicator}</td>
@@ -174,31 +174,31 @@ export default function LeaderboardScreen({ onBack }) {
                           <div className={`w-8 h-8 rounded-lg bg-gradient-to-br ${getAvatarColor(player.username)} flex items-center justify-center font-black text-white text-xs shadow-sm shrink-0`}>
                             {getInitials(player.username)}
                           </div>
-                          <span className="truncate max-w-[140px] text-sm">{player.username}</span>
+                          <span className="truncate max-w-[140px] text-sm text-brand-light">{player.username}</span>
                         </div>
                       </td>
-                      <td className="py-3.5 px-3 text-center font-mono font-black text-brand-accent">
+                      <td className="py-3.5 px-3 text-center font-mono font-black text-brand-secondary">
                         {player.mmr}
                       </td>
                       <td className="py-3.5 px-3 text-center text-xs uppercase tracking-wide font-black text-brand-primary">
                         {player.league || "Bronze V"}
                       </td>
-                      <td className="py-3.5 px-3 text-center text-xs">
+                      <td className="py-3.5 px-3 text-center text-xs text-brand-textMuted">
                         <div className="flex flex-col items-center">
-                          <span className="font-extrabold">{totalGames} Matches</span>
-                          <span className="text-[10px] text-brand-textMuted">
+                          <span className="font-extrabold text-brand-light">{totalGames} Matches</span>
+                          <span className="text-[10px] text-brand-textMuted/80">
                             {player.wins || 0}W / {player.losses || 0}L
                           </span>
                         </div>
                       </td>
                       <td className="py-3.5 px-3 text-center font-mono font-extrabold text-sm">
                         <div className="flex flex-col items-center">
-                          <span className={winRate >= 50 ? "text-emerald-600" : "text-slate-650"}>
+                          <span className={winRate >= 50 ? "text-brand-primary font-black" : "text-brand-textMuted"}>
                             {winRate}%
                           </span>
-                          <div className="w-12 h-1 bg-slate-100 rounded-full mt-1 overflow-hidden">
+                          <div className="w-12 h-1 bg-brand-dark/85 rounded-full mt-1 overflow-hidden border border-brand-border/30">
                             <div
-                              className={`h-full ${winRate >= 50 ? "bg-emerald-500" : "bg-slate-400"}`}
+                              className={`h-full ${winRate >= 50 ? "bg-emerald-500" : "bg-brand-textMuted/45"}`}
                               style={{ width: `${winRate}%` }}
                             />
                           </div>

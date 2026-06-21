@@ -125,8 +125,8 @@ export default function Lobby({
       <div className="flex flex-col gap-6">
         {/* Name Customization Section (Simplified - Nickname change is done in Main Menu) */}
         <div className="flex flex-col gap-2">
-          <label className="text-xs uppercase tracking-wider font-extrabold text-slate-500">Your Identity</label>
-          <div className="bg-slate-100 border border-brand-border/40 rounded-xl px-4 py-3 text-sm font-extrabold text-slate-900 shadow-inner">
+          <label className="text-xs uppercase tracking-wider font-extrabold text-brand-secondary/80">Your Identity</label>
+          <div className="bg-brand-dark/60 border border-brand-border/60 rounded-xl px-4 py-3 text-sm font-extrabold text-brand-light">
             {selfName}
           </div>
         </div>
@@ -142,7 +142,7 @@ export default function Lobby({
           </div>
         ) : (
           <div className="flex flex-col gap-3 relative" ref={autocompleteRef}>
-            <label className="text-xs uppercase tracking-wider font-extrabold text-slate-500">Submit a Football Team</label>
+            <label className="text-xs uppercase tracking-wider font-extrabold text-brand-secondary/80">Submit a Football Team</label>
             <div className="flex gap-2">
               <div className="relative flex-1">
                 <input
@@ -151,10 +151,10 @@ export default function Lobby({
                   onChange={handleTeamChange}
                   onKeyDown={handleKeyDown}
                   placeholder="e.g. Manchester United, Real Madrid, Inter Milan..."
-                  className="w-full bg-slate-100 border border-brand-border/60 text-slate-900 rounded-xl pl-4 pr-10 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary transition-all placeholder:text-slate-400"
+                  className="w-full bg-brand-dark/75 border border-brand-border text-brand-light rounded-xl pl-4 pr-10 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary transition-all placeholder:text-brand-textMuted/50"
                 />
                 {teamInput && (
-                  <Shield className="w-4 h-4 text-brand-border/80 absolute right-3.5 top-3.5" />
+                  <Shield className="w-4 h-4 text-brand-primary/60 absolute right-3.5 top-3.5" />
                 )}
                 
                 {/* Auto-Complete Suggestions dropdown - Nested inside relative wrapper for full-width responsiveness */}
@@ -165,11 +165,11 @@ export default function Lobby({
                         key={team}
                         onClick={() => selectSuggestion(team)}
                         className={`px-4 py-2.5 text-sm cursor-pointer transition-colors flex items-center justify-between ${
-                          idx === activeSuggestionIndex ? 'bg-brand-primary text-white font-semibold shadow-sm' : 'text-slate-800 hover:bg-slate-100'
+                          idx === activeSuggestionIndex ? 'bg-brand-primary text-brand-dark font-black shadow-sm' : 'text-brand-light hover:bg-brand-primary/10'
                         }`}
                       >
                         <span>{team}</span>
-                        <span className="text-[9px] font-black bg-emerald-500 text-white px-2 py-0.5 rounded uppercase">Select</span>
+                        <span className="text-[9px] font-black bg-brand-secondary text-brand-dark px-2 py-0.5 rounded uppercase">Select</span>
                       </li>
                     ))}
                   </ul>
@@ -206,8 +206,8 @@ export default function Lobby({
               <p className="text-xs text-brand-textMuted text-center py-2 italic">No teams locked in yet. Be the first!</p>
             ) : (
               pendingTeams.map((name, i) => (
-                <div key={i} className="flex items-center gap-2 text-xs bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-lg text-emerald-800 font-extrabold">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600" />
+                <div key={i} className="flex items-center gap-2 text-xs bg-emerald-500/10 border border-emerald-500/20 px-3 py-2 rounded-lg text-emerald-400 font-extrabold">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-500" />
                   <span>{name} has locked in a team!</span>
                 </div>
               ))

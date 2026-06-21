@@ -66,13 +66,31 @@ router.post("/register", async (req, res) => {
     const saltRounds = 10;
     const passwordHash = await bcrypt.hash(trimmedPassword, saltRounds);
 
+    const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
+    const expiry = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes validity
+    const needsVerification = trimmedEmail ? 0 : 1;
+
     // Insert user into database
     await database.run(
-      "INSERT INTO users (username, password_hash, email) VALUES (?, ?, ?)",
-      [trimmedUsername, passwordHash, trimmedEmail || null]
+      "INSERT INTO users (username, password_hash, email, otp_code, otp_expires, is_verified) VALUES (?, ?, ?, ?, ?, ?)",
+      [trimmedUsername, passwordHash, trimmedEmail || null, trimmedEmail ? otpCode : null, trimmedEmail ? expiry.toISOString() : null, needsVerification]
     );
 
-    console.log(`[Auth] User registered successfully: ${trimmedUsername} (${trimmedEmail || 'no-email'})`);
+    if (trimmedEmail) {
+      console.log("\n=======================================================");
+      console.log(`✉️ REGISTRATION OTP code for user: ${trimmedUsername}`);
+      console.log(`Email: ${trimmedEmail}`);
+      console.log(`OTP Code: ${otpCode}`);
+      console.log("=======================================================\n");
+      
+      return res.status(201).json({
+        message: "Registration successful! A 6-digit OTP has been sent to your email (check server logs). Please verify it to activate your account.",
+        requireOtp: true,
+        username: trimmedUsername
+      });
+    }
+
+    console.log(`[Auth] User registered successfully (no email): ${trimmedUsername}`);
     return res.status(201).json({ message: "Registration successful! You can now log in with your password." });
   } catch (err) {
     console.error("Error during registration:", err);
@@ -101,6 +119,15 @@ router.post("/login", async (req, res) => {
     const user = await database.get("SELECT * FROM users WHERE LOWER(username) = LOWER(?)", [trimmedUsername]);
     if (!user) {
       return res.status(401).json({ message: "Invalid username or password." });
+    }
+
+    // Check if account is verified
+    if (user.is_verified === 0) {
+      return res.status(403).json({
+        message: "Please verify your account using the OTP code sent to your email first.",
+        requireOtp: true,
+        username: user.username
+      });
     }
 
     // Compare input password hash with database password hash
@@ -199,9 +226,9 @@ router.post("/forgot-password", async (req, res) => {
       return res.status(404).json({ message: "No user found with this email address." });
     }
 
-    // Generate secure token (20 bytes = 40 hex characters)
-    const token = crypto.randomBytes(20).toString("hex");
-    const expiry = new Date(Date.now() + 3600000); // 1 hour validity
+    // Generate secure 6-digit OTP code instead of long hex string
+    const token = Math.floor(100000 + Math.random() * 900000).toString();
+    const expiry = new Date(Date.now() + 15 * 60 * 1000); // 15 mins validity
 
     // Store token and expiration in DB
     await database.run(
@@ -211,14 +238,13 @@ router.post("/forgot-password", async (req, res) => {
 
     // Simulate sending email by logging reset token & URL link to server terminal
     console.log("\n=======================================================");
-    console.log(`🔑 PASSWORD RESET REQUEST for user: ${user.username}`);
+    console.log(`🔑 PASSWORD RESET REQUEST (OTP) for user: ${user.username}`);
     console.log(`Email: ${user.email}`);
-    console.log(`Token: ${token}`);
-    console.log(`Reset Link: http://127.0.0.1:5173/?resetToken=${token}`);
+    console.log(`OTP Code: ${token}`);
     console.log("=======================================================\n");
 
     return res.json({ 
-      message: "Password reset link created! Please check the server terminal logs." 
+      message: "Password reset OTP code generated! Please check the server terminal logs." 
     });
   } catch (err) {
     console.error("[Auth] Error during forgot password request:", err);
@@ -236,7 +262,7 @@ router.post("/reset-password", async (req, res) => {
   const trimmedPassword = password ? password.trim() : "";
 
   if (!trimmedToken || !trimmedPassword) {
-    return res.status(400).json({ message: "Reset token and new password are required." });
+    return res.status(400).json({ message: "OTP code and new password are required." });
   }
 
   if (trimmedPassword.length < 6) {
@@ -251,7 +277,7 @@ router.post("/reset-password", async (req, res) => {
     );
 
     if (!user) {
-      return res.status(400).json({ message: "Invalid password reset token." });
+      return res.status(400).json({ message: "Invalid password reset OTP code." });
     }
 
     // Check expiration date
@@ -411,6 +437,104 @@ router.get("/leaderboard", async (req, res) => {
   } catch (err) {
     console.error("[Leaderboard] Error fetching rankings:", err);
     return res.status(500).json({ message: "Error loading leaderboard." });
+  }
+});
+
+/**
+ * POST /api/auth/verify-otp
+ * Verifies the 6-digit OTP code to activate the user's account.
+ */
+router.post("/verify-otp", async (req, res) => {
+  const { username, otp } = req.body;
+  const trimmedUsername = username ? username.trim() : "";
+  const trimmedOtp = otp ? otp.trim() : "";
+
+  if (!trimmedUsername || !trimmedOtp) {
+    return res.status(400).json({ message: "Username and OTP code are required." });
+  }
+
+  try {
+    const database = await db.getDB();
+    const user = await database.get("SELECT * FROM users WHERE LOWER(username) = LOWER(?)", [trimmedUsername]);
+    
+    if (!user) {
+      return res.status(404).json({ message: "User not found." });
+    }
+
+    if (user.is_verified === 1) {
+      return res.status(400).json({ message: "Account is already verified and active." });
+    }
+
+    if (!user.otp_code || user.otp_code !== trimmedOtp) {
+      return res.status(400).json({ message: "Invalid OTP code." });
+    }
+
+    const expiryDate = new Date(user.otp_expires);
+    if (expiryDate < new Date()) {
+      return res.status(400).json({ message: "OTP code has expired. Please request a new one." });
+    }
+
+    // Verify user and clear OTP details
+    await database.run(
+      "UPDATE users SET is_verified = 1, otp_code = NULL, otp_expires = NULL WHERE id = ?",
+      [user.id]
+    );
+
+    console.log(`[Auth] User account verified: ${user.username}`);
+    return res.json({ message: "Account verified successfully! You can now log in." });
+  } catch (err) {
+    console.error("[Auth] Error verifying OTP:", err);
+    return res.status(500).json({ message: "Server error during OTP verification." });
+  }
+});
+
+/**
+ * POST /api/auth/resend-otp
+ * Generates and prints a new registration OTP code to the server logs.
+ */
+router.post("/resend-otp", async (req, res) => {
+  const { username } = req.body;
+  const trimmedUsername = username ? username.trim() : "";
+
+  if (!trimmedUsername) {
+    return res.status(400).json({ message: "Username is required." });
+  }
+
+  try {
+    const database = await db.getDB();
+    const user = await database.get("SELECT * FROM users WHERE LOWER(username) = LOWER(?)", [trimmedUsername]);
+
+    if (!user) {
+      return res.status(404).json({ message: "User not found." });
+    }
+
+    if (user.is_verified === 1) {
+      return res.status(400).json({ message: "Account is already verified." });
+    }
+
+    if (!user.email) {
+      return res.status(400).json({ message: "No email address associated with this account." });
+    }
+
+    // Generate new OTP
+    const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
+    const expiry = new Date(Date.now() + 15 * 60 * 1000); // 15 mins
+
+    await database.run(
+      "UPDATE users SET otp_code = ?, otp_expires = ? WHERE id = ?",
+      [otpCode, expiry.toISOString(), user.id]
+    );
+
+    console.log("\n=======================================================");
+    console.log(`✉️ RESENT REGISTRATION OTP code for user: ${user.username}`);
+    console.log(`Email: ${user.email}`);
+    console.log(`OTP Code: ${otpCode}`);
+    console.log("=======================================================\n");
+
+    return res.json({ message: "A new OTP code has been logged to the server console." });
+  } catch (err) {
+    console.error("[Auth] Error resending OTP:", err);
+    return res.status(500).json({ message: "Server error during OTP resend request." });
   }
 });
 

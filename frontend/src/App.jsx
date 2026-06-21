@@ -401,11 +401,11 @@ export default function App() {
               return null;
             })()}
 
-            <div className="w-full bg-slate-100/80 border border-slate-200 p-3.5 rounded-2xl mt-1.5 sm:mt-2 text-xs flex flex-col gap-1.5 sm:gap-2 shadow-inner">
-              <p className="text-slate-500 uppercase font-black tracking-wider text-[10px]">
+            <div className="w-full bg-brand-dark/65 border border-brand-border/60 p-3.5 rounded-2xl mt-1.5 sm:mt-2 text-xs flex flex-col gap-1.5 sm:gap-2 shadow-inner">
+              <p className="text-brand-secondary uppercase font-black tracking-wider text-[10px]">
                 Match Results
               </p>
-              <div className="h-px bg-slate-200 my-0.5" />
+              <div className="h-px bg-brand-border/30 my-0.5" />
               {players.map((p) => {
                 const isWinner = p.name === matchWinner;
                 return (
@@ -416,8 +416,8 @@ export default function App() {
                     <span
                       className={
                         isWinner
-                          ? "text-emerald-600 font-extrabold flex items-center gap-1 animate-pulse"
-                          : "text-slate-600"
+                          ? "text-emerald-400 font-extrabold flex items-center gap-1 animate-pulse"
+                          : "text-brand-light"
                       }
                     >
                       {isWinner ? `🏆 ${p.name}` : p.name}
@@ -425,8 +425,8 @@ export default function App() {
                     <span
                       className={
                         isWinner
-                          ? "font-mono font-black text-emerald-600"
-                          : "font-mono text-slate-500"
+                          ? "font-mono font-black text-brand-secondary"
+                          : "font-mono text-brand-textMuted"
                       }
                     >
                       {isCustomRoom && customSettings?.gameMode === "survival"
