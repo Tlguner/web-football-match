@@ -16,6 +16,8 @@ async function getDB() {
     });
     // Ensure foreign keys are enabled
     await dbConnection.run("PRAGMA foreign_keys = ON;");
+    // Enable WAL (Write-Ahead Logging) mode for concurrent performance
+    await dbConnection.run("PRAGMA journal_mode = WAL;");
     
     // Create users table if not exists
     await dbConnection.run(`
@@ -49,6 +51,37 @@ async function getDB() {
     `);
     await dbConnection.run(`
       CREATE INDEX IF NOT EXISTS idx_analytics_events_created ON analytics_events(created_at);
+    `);
+
+    // Create daily_challenges table if not exists
+    await dbConnection.run(`
+      CREATE TABLE IF NOT EXISTS daily_challenges (
+        date TEXT PRIMARY KEY,
+        team1_id INTEGER,
+        team2_id INTEGER,
+        player_id INTEGER,
+        options_json TEXT,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (team1_id) REFERENCES teams(id),
+        FOREIGN KEY (team2_id) REFERENCES teams(id),
+        FOREIGN KEY (player_id) REFERENCES players(id)
+      );
+    `);
+
+    // Create player_transfers table if not exists
+    await dbConnection.run(`
+      CREATE TABLE IF NOT EXISTS player_transfers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        player_id INTEGER NOT NULL,
+        from_team_name TEXT,
+        to_team_name TEXT,
+        transfer_date TEXT,
+        season_name TEXT,
+        FOREIGN KEY (player_id) REFERENCES players(id) ON DELETE CASCADE
+      );
+    `);
+    await dbConnection.run(`
+      CREATE INDEX IF NOT EXISTS idx_player_transfers_player ON player_transfers(player_id);
     `);
 
     // Non-destructive schema migrations for Forgot Password & Google OAuth

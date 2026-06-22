@@ -44,6 +44,7 @@ export default function ProfileDetail({
   onBack,
   onSignUpLogin,
   onShowAnalytics,
+  onDeleteAccount,
 }) {
   return (
     <div className="flex-1 w-full max-w-5xl mx-auto flex flex-col justify-center py-6 px-4 md:px-8 relative z-20 animate-scale-in">
@@ -139,13 +140,20 @@ export default function ProfileDetail({
               </button>
             </div>
           ) : (
-            <div className="flex flex-col gap-2 z-10">
+            <div className="flex flex-col gap-3.5 z-10 w-full">
               <div className="flex justify-between items-center text-xs text-brand-textMuted font-bold">
                 <span>League Tier</span>
                 <span className="text-emerald-400 font-black tracking-wide uppercase">
                   {user?.league || "Bronze V"}
                 </span>
               </div>
+              <div className="h-px bg-brand-border/20 my-0.5" />
+              <button
+                onClick={onDeleteAccount}
+                className="w-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-black uppercase tracking-widest py-3 rounded-xl transition-all shadow-md active:translate-y-[0.5px] cursor-pointer flex items-center justify-center gap-1 border-none"
+              >
+                Delete Account
+              </button>
             </div>
           )}
         </div>

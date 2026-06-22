@@ -472,6 +472,26 @@ export default function useArenaSocket() {
     }
   };
 
+  const deleteAccount = async () => {
+    try {
+      const res = await fetch("/api/auth/delete-account", { method: "DELETE" });
+      if (!res.ok) {
+        const errData = await res.json();
+        throw new Error(errData.message || "Failed to delete account.");
+      }
+      setUser(null);
+      setIsGuestSession(false);
+      setScreen("AUTH");
+      // Reset all game boards
+      setMatchWinner(null);
+      setRoundResult(null);
+      setGameState({ active: false, team1: null, team2: null });
+    } catch (err) {
+      console.error("[Auth] Error deleting account:", err);
+      throw err;
+    }
+  };
+
   return {
     isConnected,
     selfName,
@@ -524,5 +544,6 @@ export default function useArenaSocket() {
     loginUser,
     loginAsGuest,
     logoutUser,
+    deleteAccount,
   };
 }

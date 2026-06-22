@@ -163,6 +163,64 @@ export default function Lobby({
         </div>
       </div>
 
+      {customSettings && (
+        <div className="bg-brand-dark/45 border border-brand-border/55 rounded-2xl p-4 flex flex-col gap-3">
+          <p className="text-[10px] uppercase font-black tracking-widest text-brand-secondary">
+            ⚙️ Room Settings & Restrictions
+          </p>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div className="flex flex-col gap-0.5 bg-brand-card/45 p-2.5 rounded-xl border border-brand-border/30">
+              <span className="text-brand-textMuted font-bold uppercase tracking-wider text-[9px]">Game Mode</span>
+              <span className="text-brand-light font-black uppercase">
+                {customSettings.gameMode === "survival" ? "Survival (HP)" : "Classic (Score)"}
+              </span>
+            </div>
+            <div className="flex flex-col gap-0.5 bg-brand-card/45 p-2.5 rounded-xl border border-brand-border/30">
+              <span className="text-brand-textMuted font-bold uppercase tracking-wider text-[9px]">Target / HP</span>
+              <span className="text-brand-light font-black">
+                {customSettings.gameMode === "survival" ? `${customSettings.startingHP} HP` : `${customSettings.targetScore} Goals`}
+              </span>
+            </div>
+            <div className="flex flex-col gap-0.5 bg-brand-card/45 p-2.5 rounded-xl border border-brand-border/30">
+              <span className="text-brand-textMuted font-bold uppercase tracking-wider text-[9px]">Player Pool</span>
+              <span className="text-brand-light font-black uppercase">
+                {customSettings.difficulty === "famous" ? "Famous Only" : customSettings.difficulty === "elite" ? "Elite Only" : "All Players"}
+              </span>
+            </div>
+            <div className="flex flex-col gap-0.5 bg-brand-card/45 p-2.5 rounded-xl border border-brand-border/30">
+              <span className="text-brand-textMuted font-bold uppercase tracking-wider text-[9px]">Timer</span>
+              <span className="text-brand-light font-black">
+                {customSettings.timeLimit}s / Round
+              </span>
+            </div>
+          </div>
+          
+          <div className="flex flex-col gap-1 bg-brand-card/45 p-3 rounded-xl border border-brand-border/30 text-xs">
+            <span className="text-brand-textMuted font-bold uppercase tracking-wider text-[9px]">League Restriction</span>
+            <div className="flex flex-wrap gap-1.5 mt-1">
+              {(() => {
+                const filters = customSettings.regionFilter;
+                if (!filters || filters === 'all' || (Array.isArray(filters) && (filters.includes('all') || filters.length === 0))) {
+                  return <span className="bg-brand-primary/15 text-brand-primary px-2.5 py-1 rounded-lg font-black uppercase text-[10px] border border-brand-primary/20">All Leagues Allowed</span>;
+                }
+                const filterArray = Array.isArray(filters) ? filters : [filters];
+                return filterArray.map(f => {
+                  let label = f;
+                  if (f === 'europe') label = 'Europe Top Leagues';
+                  else if (f === 'asia') label = 'Saudi Pro League';
+                  else if (f === 'americas') label = 'Major League Soccer (MLS)';
+                  return (
+                    <span key={f} className="bg-brand-accent/15 text-brand-accent px-2.5 py-1 rounded-lg font-black uppercase text-[10px] border border-brand-accent/20">
+                      {label}
+                    </span>
+                  );
+                });
+              })()}
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-col gap-6">
         {/* Name Customization Section (Simplified - Nickname change is done in Main Menu) */}
         <div className="flex flex-col gap-2">

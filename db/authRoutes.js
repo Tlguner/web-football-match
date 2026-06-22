@@ -8,18 +8,38 @@ const nodemailer = require("nodemailer");
 const { OAuth2Client } = require("google-auth-library");
 const db = require("./db");
 const { authenticateToken, JWT_SECRET } = require("./authMiddleware");
+const rateLimit = require("express-rate-limit");
 
 const router = express.Router();
+
+// General auth rate limiter for standard endpoints to protect against brute-force attacks
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 100, // Limit each IP to 100 requests per windowMs
+  message: { message: "Too many authentication requests from this IP. Please try again after 15 minutes." },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// Stricter rate limiter for sensitive, resource-intensive (filesystem/email) endpoints
+const otpResetLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 5, // Limit each IP to 5 requests per 15 minutes
+  message: { message: "Too many OTP/reset requests from this IP. Please try again after 15 minutes." },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
 
 function logOtpDebug(username, email, otpCode, type) {
   const filePath = path.join(__dirname, "..", "otp_debug.log");
   const logMessage = `[${type}] Username: ${username} | Email: ${email} | OTP Code: ${otpCode} | Sent At: ${new Date().toISOString()} | Expires In: 2 minutes\n`;
-  try {
-    fs.appendFileSync(filePath, logMessage);
-    console.log(`[OTP Debug Logged to file: otp_debug.log]`);
-  } catch (err) {
-    console.error("Failed to write to otp_debug.log:", err);
-  }
+  fs.appendFile(filePath, logMessage, (err) => {
+    if (err) {
+      console.error("Failed to write to otp_debug.log:", err);
+    } else {
+      console.log(`[OTP Debug Logged to file: otp_debug.log]`);
+    }
+  });
 }
 
 function validatePassword(password) {
@@ -133,7 +153,7 @@ router.get("/config", (req, res) => {
  * POST /api/auth/register
  * Registers a new user with a securely hashed password and optional email.
  */
-router.post("/register", async (req, res) => {
+router.post("/register", authLimiter, async (req, res) => {
   const { username, password, email } = req.body;
 
   const trimmedUsername = username ? username.trim() : "";
@@ -215,7 +235,7 @@ router.post("/register", async (req, res) => {
  * POST /api/auth/login
  * Validates credentials and issues an httpOnly, sameSite secure JWT cookie.
  */
-router.post("/login", async (req, res) => {
+router.post("/login", authLimiter, async (req, res) => {
   const { username, password } = req.body;
 
   const trimmedUsername = username ? username.trim() : "";
@@ -327,7 +347,7 @@ router.get("/me", authenticateToken, async (req, res) => {
  * POST /api/auth/forgot-password
  * Generates a secure reset token and prints it to the console logs.
  */
-router.post("/forgot-password", async (req, res) => {
+router.post("/forgot-password", otpResetLimiter, async (req, res) => {
   const { email } = req.body;
   const trimmedEmail = email ? email.trim().toLowerCase() : "";
 
@@ -378,7 +398,7 @@ router.post("/forgot-password", async (req, res) => {
  * POST /api/auth/reset-password
  * Verifies the token and hashes the new password.
  */
-router.post("/reset-password", async (req, res) => {
+router.post("/reset-password", otpResetLimiter, async (req, res) => {
   const { token, password } = req.body;
   const trimmedToken = token ? token.trim() : "";
   const trimmedPassword = password ? password.trim() : "";
@@ -431,7 +451,7 @@ router.post("/reset-password", async (req, res) => {
  * POST /api/auth/google
  * Authenticates a Google ID Token, registering or logging in the user dynamically.
  */
-router.post("/google", async (req, res) => {
+router.post("/google", authLimiter, async (req, res) => {
   const { credential } = req.body;
 
   if (!GOOGLE_CLIENT_ID || !googleClient) {
@@ -572,7 +592,7 @@ router.get("/leaderboard", async (req, res) => {
  * POST /api/auth/verify-otp
  * Verifies the 6-digit OTP code to activate the user's account.
  */
-router.post("/verify-otp", async (req, res) => {
+router.post("/verify-otp", otpResetLimiter, async (req, res) => {
   const { username, otp } = req.body;
   const trimmedUsername = username ? username.trim() : "";
   const trimmedOtp = otp ? otp.trim() : "";
@@ -620,7 +640,7 @@ router.post("/verify-otp", async (req, res) => {
  * POST /api/auth/resend-otp
  * Generates and prints a new registration OTP code to the server logs.
  */
-router.post("/resend-otp", async (req, res) => {
+router.post("/resend-otp", otpResetLimiter, async (req, res) => {
   const { username } = req.body;
   const trimmedUsername = username ? username.trim() : "";
 
@@ -670,6 +690,36 @@ router.post("/resend-otp", async (req, res) => {
   } catch (err) {
     console.error("[Auth] Error resending OTP:", err);
     return res.status(500).json({ message: "Server error during OTP resend request." });
+  }
+});
+
+/**
+ * DELETE /api/auth/delete-account
+ * Protected route that deletes the logged in user's profile and cleans up their cookie token.
+ */
+router.delete("/delete-account", authenticateToken, async (req, res) => {
+  try {
+    const database = await db.getDB();
+    
+    // Delete the user from the database by their ID
+    const result = await database.run("DELETE FROM users WHERE id = ?", [req.user.id]);
+    
+    if (result.changes === 0) {
+      return res.status(404).json({ message: "User not found or already deleted." });
+    }
+
+    // Clear the HTTP-only cookie token
+    res.clearCookie("token", {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "strict"
+    });
+
+    console.log(`[Auth] User account deleted: ID ${req.user.id}`);
+    return res.json({ message: "Your account and all associated data have been permanently deleted." });
+  } catch (err) {
+    console.error("[Auth] Error deleting account:", err);
+    return res.status(500).json({ message: "Server error during account deletion." });
   }
 });
 

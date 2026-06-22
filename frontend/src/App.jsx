@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Shield, Trophy, User, Settings, LogOut, ChevronDown, UserPlus } from "lucide-react";
+import { Shield, Trophy, User, Settings, LogOut, ChevronDown, UserPlus, X } from "lucide-react";
 import { Routes, Route, Navigate, useNavigate, useLocation } from "react-router-dom";
 import MainMenu from "./screens/MainMenu";
 import GameArena from "./screens/GameArena";
 import AuthScreen from "./screens/AuthScreen";
 import LeaderboardScreen from "./screens/LeaderboardScreen";
 import SinglePlayer from "./screens/SinglePlayer";
+import DailyChallenge from "./screens/DailyChallenge";
+import CareerPuzzle from "./screens/CareerPuzzle";
 import useArenaSocket from "./hooks/useArenaSocket";
 import ProfileDetail from "./components/profileDetail";
 import AnalyticsDashboard from "./components/admin/AnalyticsDashboard";
@@ -86,6 +88,7 @@ export default function App() {
     loginUser,
     loginAsGuest,
     logoutUser,
+    deleteAccount,
     // Custom Lobby hooks
     isCustomRoom,
     customRoomCode,
@@ -101,6 +104,40 @@ export default function App() {
   const [nameInput, setNameInput] = useState(selfName);
   const [isEditingName, setIsEditingName] = useState(false);
   const [showAnalytics, setShowAnalytics] = useState(false);
+  const [activeModal, setActiveModal] = useState(null); // 'tos', 'privacy', 'cookies'
+  const [showCookieBanner, setShowCookieBanner] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+
+  useEffect(() => {
+    const accepted = localStorage.getItem("crossteam_cookies_accepted");
+    if (!accepted) {
+      setShowCookieBanner(true);
+    }
+  }, []);
+
+  const handleAcceptCookies = () => {
+    localStorage.setItem("crossteam_cookies_accepted", "true");
+    setShowCookieBanner(false);
+  };
+
+  const handleRejectCookies = () => {
+    localStorage.setItem("crossteam_cookies_accepted", "necessary");
+    setShowCookieBanner(false);
+  };
+
+  const performDeleteAccount = async () => {
+    setIsDeletingAccount(true);
+    try {
+      await deleteAccount();
+      setShowDeleteModal(false);
+      alert("Your account has been permanently deleted.");
+    } catch (err) {
+      alert(err.message || "Failed to delete account. Please try again.");
+    } finally {
+      setIsDeletingAccount(false);
+    }
+  };
 
   useEffect(() => {
     setNameInput(selfName);
@@ -151,6 +188,10 @@ export default function App() {
       if (path !== "/profile") navigate("/profile");
     } else if (screen === "SINGLEPLAYER") {
       if (path !== "/singleplayer") navigate("/singleplayer");
+    } else if (screen === "DAILY_CHALLENGE") {
+      if (path !== "/daily") navigate("/daily");
+    } else if (screen === "CAREER_PUZZLE") {
+      if (path !== "/puzzle") navigate("/puzzle");
     } else if (screen === "ARENA") {
       if (path !== "/arena") navigate("/arena");
     }
@@ -181,6 +222,10 @@ export default function App() {
       setScreen("PROFILE");
     } else if (path === "/singleplayer") {
       setScreen("SINGLEPLAYER");
+    } else if (path === "/daily") {
+      setScreen("DAILY_CHALLENGE");
+    } else if (path === "/puzzle") {
+      setScreen("CAREER_PUZZLE");
     } else if (path === "/arena") {
       // Pinpoint Route Protection: Direct address bar access to /arena is blocked if there's no active game session
       if (screen !== "ARENA" && !gameState.active) {
@@ -650,6 +695,20 @@ export default function App() {
             onBack={() => setScreen("MENU")}
           />
         } />
+        <Route path="/daily" element={
+          <DailyChallenge
+            user={user}
+            isGuestSession={isGuestSession}
+            onBack={() => setScreen("MENU")}
+          />
+        } />
+        <Route path="/puzzle" element={
+          <CareerPuzzle
+            user={user}
+            isGuestSession={isGuestSession}
+            onBack={() => setScreen("MENU")}
+          />
+        } />
         <Route path="/profile" element={
           showAnalytics ? (
             <AnalyticsDashboard onBack={() => setShowAnalytics(false)} />
@@ -666,6 +725,7 @@ export default function App() {
               onBack={() => setScreen("MENU")}
               onSignUpLogin={logoutUser}
               onShowAnalytics={() => setShowAnalytics(true)}
+              onDeleteAccount={() => setShowDeleteModal(true)}
             />
           )
         } />
@@ -698,13 +758,232 @@ export default function App() {
       </Routes>
 
       {/* Premium Footer */}
-      <footer className="border-t border-brand-border/30 bg-brand-dark/20 text-center py-5 text-xs text-brand-textMuted mt-auto relative z-0">
-        <p>
-          © 2026 CrossTeam Clash. Rebuilt to Premium Beta with React + SQLite.
-        </p>
+      <footer className="border-t border-brand-border/30 bg-brand-dark/20 text-center py-6 text-xs text-brand-textMuted mt-auto relative z-30">
+        <div className="max-w-5xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <p>
+            © 2026 CrossTeam Clash. Rebuilt to Premium Beta with React + SQLite.
+          </p>
+          <div className="flex gap-4 sm:gap-6 font-bold uppercase tracking-wider text-[10px]">
+            <button
+              onClick={() => setActiveModal("tos")}
+              className="hover:text-brand-primary transition-colors cursor-pointer bg-transparent border-none p-0 text-brand-textMuted"
+            >
+              Terms of Service
+            </button>
+            <span className="text-brand-border/40">•</span>
+            <button
+              onClick={() => setActiveModal("privacy")}
+              className="hover:text-brand-primary transition-colors cursor-pointer bg-transparent border-none p-0 text-brand-textMuted"
+            >
+              Privacy & KVKK
+            </button>
+            <span className="text-brand-border/40">•</span>
+            <button
+              onClick={() => setActiveModal("cookies")}
+              className="hover:text-brand-primary transition-colors cursor-pointer bg-transparent border-none p-0 text-brand-textMuted"
+            >
+              Cookie Policy
+            </button>
+          </div>
+        </div>
       </footer>
 
+      {/* Policy Modals */}
+      {activeModal && (
+        <div
+          onClick={() => setActiveModal(null)}
+          className="fixed inset-0 z-55 flex items-center justify-center bg-brand-dark/80 backdrop-blur-md p-4 animate-fade-in"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="glass-panel relative p-8 sm:p-10 rounded-3xl border border-brand-primary/30 max-w-2xl w-full flex flex-col gap-6 shadow-2xl max-h-[90vh] animate-scale-in"
+          >
+            {/* Close button */}
+            <button
+              onClick={() => setActiveModal(null)}
+              className="absolute top-5 right-5 p-2 text-brand-textMuted hover:text-brand-light transition-all rounded-full hover:bg-white/10 cursor-pointer z-50"
+              title="Close"
+            >
+              <X className="w-5 h-5" />
+            </button>
 
+            {activeModal === "tos" && (
+              <div className="text-left flex flex-col gap-4">
+                <h3 className="text-2xl font-black uppercase tracking-wider text-brand-secondary flex items-center gap-2">
+                  📜 Terms of Service & User Agreement
+                </h3>
+                <div className="h-px bg-brand-border/40 my-1" />
+                <p className="text-sm font-semibold text-brand-light">
+                  Welcome to CrossTeam Clash. By accessing or playing our game, you agree to comply with and be bound by the following terms of use:
+                </p>
+                <div className="flex flex-col gap-3.5 text-xs text-brand-textMuted leading-relaxed max-h-[50vh] overflow-y-auto pr-3 scrollbar-thin">
+                  <div className="flex flex-col gap-1">
+                    <h4 className="font-extrabold text-brand-light uppercase text-[11px] tracking-wider">1. Acceptable Use Policy</h4>
+                    <p>You agree to play the game fairly. Cheating, abusing bugs, using automated bots, data scraping, or attempting to reverse engineer the application or database is strictly prohibited.</p>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <h4 className="font-extrabold text-brand-light uppercase text-[11px] tracking-wider">2. Account Management</h4>
+                    <p>To access ranked match queues and save statistics (MMR, division rating), you must register an account. Each human is allowed one active profile. Sharing account credentials is discouraged. We reserve the right to suspend or terminate accounts suspected of cheating.</p>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <h4 className="font-extrabold text-brand-light uppercase text-[11px] tracking-wider">3. Intellectual Property Rights</h4>
+                    <p>All coding, graphics, design assets, gameplay mechanics, and compiled football trivia questions are copyright-protected intellectual property of CrossTeam Clash. You may not distribute or repurpose this data without authorization.</p>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <h4 className="font-extrabold text-brand-light uppercase text-[11px] tracking-wider">4. Limitation of Liability</h4>
+                    <p>The game is provided "as is" and "as available". We do not guarantee uninterrupted server uptime or database persistence. We are not liable for any issues arising from network disconnects or loss of MMR points during matches.</p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {activeModal === "privacy" && (
+              <div className="text-left flex flex-col gap-4">
+                <h3 className="text-2xl font-black uppercase tracking-wider text-brand-secondary flex items-center gap-2">
+                  🛡️ Privacy & KVKK Clarification Text
+                </h3>
+                <div className="h-px bg-brand-border/40 my-1" />
+                <p className="text-sm font-semibold text-brand-light">
+                  This document serves as our privacy policy under global data protection laws (GDPR) and the Turkish Protection of Personal Data Law (KVKK Article 10):
+                </p>
+                <div className="flex flex-col gap-3.5 text-xs text-brand-textMuted leading-relaxed max-h-[50vh] overflow-y-auto pr-3 scrollbar-thin">
+                  <div className="flex flex-col gap-1">
+                    <h4 className="font-extrabold text-brand-light uppercase text-[11px] tracking-wider">1. Stored Personal Data</h4>
+                    <p>We only collect and process minimal data necessary for core gameplay and authentication: your self-selected username, password hash, email address (optional, used solely for secure OTP account verification and password resets), and statistics (wins, losses, MMR, highscores).</p>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <h4 className="font-extrabold text-brand-light uppercase text-[11px] tracking-wider">2. Legal Ground & Data Usage</h4>
+                    <p>Data processing is based on contractual necessity to provide user account access. We use this data to perform matchmaking, display global leaderboards, verify identity via OTP, and keep records of game progress.</p>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <h4 className="font-extrabold text-brand-light uppercase text-[11px] tracking-wider">3. Sharing & Security</h4>
+                    <p>We do not share, sell, or rent your personal information to third parties. Passwords are encrypted using secure, industry-standard cryptographic hashing algorithms. Authentication tokens are transmitted via secure session cookies to protect your access.</p>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <h4 className="font-extrabold text-brand-light uppercase text-[11px] tracking-wider">4. Your Rights (GDPR & KVKK Art. 11)</h4>
+                    <p>You have the absolute right to view, correct, or update your information. You also have the right to request deletion of your account. We provide a direct "Delete Account" option under your Player Profile that immediately removes all your user data from our databases.</p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {activeModal === "cookies" && (
+              <div className="text-left flex flex-col gap-4">
+                <h3 className="text-2xl font-black uppercase tracking-wider text-brand-secondary flex items-center gap-2">
+                  🍪 Cookie & Local Storage Policy
+                </h3>
+                <div className="h-px bg-brand-border/40 my-1" />
+                <p className="text-sm font-semibold text-brand-light">
+                  We use cookies and browser local storage to deliver core game functionality. Below is a detailed list of how we use these storage objects:
+                </p>
+                <div className="flex flex-col gap-3.5 text-xs text-brand-textMuted leading-relaxed max-h-[50vh] overflow-y-auto pr-3 scrollbar-thin">
+                  <div className="flex flex-col gap-1">
+                    <h4 className="font-extrabold text-brand-light uppercase text-[11px] tracking-wider">1. Secure Session Cookie</h4>
+                    <p><strong>token</strong>: Stores your encrypted session credentials. It is transmitted securely, ensuring your account authentication remains protected.</p>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <h4 className="font-extrabold text-brand-light uppercase text-[11px] tracking-wider">2. Essential Browser LocalStorage Keys</h4>
+                    <p>We store basic game states directly in your browser's local storage. These do not track your browsing habits and are strictly functional:</p>
+                    <ul className="list-disc pl-5 flex flex-col gap-1 mt-1">
+                      <li><code>crossteam_cookies_accepted</code>: Remembers your cookie preference banner selection so it doesn't pop up repeatedly.</li>
+                      <li><code>crossteam_daily_challenge_[date]</code>: Saves your daily challenge completion status to prevent duplicate plays.</li>
+                      <li><code>crossteam_daily_stats</code>: Tracks your consecutive daily solved streak record.</li>
+                      <li><code>crossteam_singleplayer_highscore</code>: Stores your best offline singleplayer game scores.</li>
+                      <li><code>crossteam_puzzle_best_streak</code>: Stores your highest consecutive career puzzle streak record.</li>
+                    </ul>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <h4 className="font-extrabold text-brand-light uppercase text-[11px] tracking-wider">3. Manage Cookie Consent</h4>
+                    <p>Since we do not utilize any third-party tracking or advertising cookies, all stored items are categorized as Strictly Necessary. You can clear these at any time by clearing your browser cache/cookies.</p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="flex justify-end mt-2">
+              <button
+                onClick={() => setActiveModal(null)}
+                className="bg-brand-primary hover:bg-brand-primary/95 text-brand-dark text-xs font-black uppercase tracking-widest px-6 py-2.5 rounded-xl transition-all cursor-pointer border-none"
+              >
+                Close Window
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Cookie Consent Banner (Solid Dark Background, No Opacity / Transparency) */}
+      {showCookieBanner && (
+        <div className="fixed bottom-6 right-6 left-6 md:left-auto md:max-w-md z-40 animate-slide-up animate-fade-in">
+          <div className="p-5 rounded-3xl border border-brand-primary/30 bg-[#0a0f0d] shadow-2xl flex flex-col gap-4 relative z-50">
+            <div className="flex items-start gap-3 text-left">
+              <span className="text-2xl mt-0.5">🍪</span>
+              <div className="flex-1">
+                <h4 className="text-sm font-black text-brand-light uppercase tracking-wider">
+                  Cookie & Privacy Consent
+                </h4>
+                <p className="text-[11px] text-brand-textMuted font-medium leading-relaxed mt-1">
+                  We use cookies and browser local storage to save your login session, highscores, and daily solve streaks. No advertising or tracking cookies are used.
+                </p>
+              </div>
+            </div>
+            <div className="flex gap-2.5 justify-end">
+              <button
+                onClick={handleRejectCookies}
+                className="bg-brand-dark/50 border border-brand-border/60 hover:bg-brand-light/5 text-brand-light text-[10px] font-black uppercase tracking-widest px-4 py-2.5 rounded-xl transition-all cursor-pointer"
+              >
+                Necessary Only
+              </button>
+              <button
+                onClick={handleAcceptCookies}
+                className="bg-brand-primary hover:bg-brand-primary/90 text-brand-dark text-[10px] font-black uppercase tracking-widest px-5 py-2.5 rounded-xl transition-all cursor-pointer border-none shadow-[0_4px_12px_rgba(16,185,129,0.2)]"
+              >
+                Accept All
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Account Confirmation Modal */}
+      {showDeleteModal && (
+        <div
+          onClick={() => setShowDeleteModal(false)}
+          className="fixed inset-0 z-55 flex items-center justify-center bg-brand-dark/80 backdrop-blur-md p-4 animate-fade-in"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="glass-panel relative p-8 rounded-3xl border border-rose-500/40 max-w-md w-full flex flex-col gap-6 shadow-2xl animate-scale-in text-center"
+          >
+            <div className="flex flex-col items-center gap-3">
+              <span className="text-4xl text-rose-500 animate-pulse">⚠️</span>
+              <h3 className="text-xl font-black uppercase tracking-wider text-rose-500">
+                Permanently Delete Account?
+              </h3>
+              <p className="text-xs text-brand-textMuted font-semibold leading-relaxed mt-1">
+                Are you absolutely sure you want to delete your account? This action is permanent and cannot be undone. All your ratings, MMR progress, win/loss stats, and profile information will be deleted from the database forever.
+              </p>
+            </div>
+            
+            <div className="flex gap-3 mt-2">
+              <button
+                onClick={() => setShowDeleteModal(false)}
+                disabled={isDeletingAccount}
+                className="flex-1 bg-brand-dark/50 border border-brand-border/60 hover:bg-white/5 text-brand-light text-xs font-black uppercase tracking-wider py-3 rounded-xl transition-all cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={performDeleteAccount}
+                disabled={isDeletingAccount}
+                className="flex-1 bg-rose-600 hover:bg-rose-700 text-white text-xs font-black uppercase tracking-wider py-3 rounded-xl transition-all cursor-pointer border-none shadow-md disabled:opacity-50 flex items-center justify-center gap-1.5"
+              >
+                {isDeletingAccount ? "Deleting..." : "Yes, Delete"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* HTML5 Canvas Victory Confetti */}
       <canvas
