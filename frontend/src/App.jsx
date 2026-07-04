@@ -112,6 +112,14 @@ export default function App() {
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(() => isSoundEnabled());
+  const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+
+  // Close profile menu when clicking outside on mobile
+  useEffect(() => {
+    const closeMenu = () => setIsProfileMenuOpen(false);
+    window.addEventListener("click", closeMenu);
+    return () => window.removeEventListener("click", closeMenu);
+  }, []);
 
   const handleSoundToggle = () => {
     const next = toggleSound();
@@ -645,7 +653,13 @@ export default function App() {
           {screen !== "AUTH" && selfName && (
             <>
               <div className="h-5 w-px bg-brand-border/40 sm:block hidden" />
-              <div className="group relative flex items-center gap-1.5 sm:gap-2.5 cursor-pointer py-1 px-1.5 sm:py-1.5 sm:px-3.5 rounded-xl hover:bg-brand-dark/40 transition-all duration-300 select-none">
+              <div 
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setIsProfileMenuOpen(!isProfileMenuOpen);
+                }}
+                className="group relative flex items-center gap-1.5 sm:gap-2.5 cursor-pointer py-1 px-1.5 sm:py-1.5 sm:px-3.5 rounded-xl hover:bg-brand-dark/40 transition-all duration-300 select-none"
+              >
                 <div
                   className={`w-8 h-8 rounded-lg bg-gradient-to-br ${getAvatarColor(selfName)} flex items-center justify-center font-black text-white text-xs shadow-sm`}
                 >
@@ -667,11 +681,15 @@ export default function App() {
                       )}
                     </span>
                   </div>
-                  <ChevronDown className="w-3.5 h-3.5 text-brand-textMuted group-hover:text-brand-light transition-all duration-300 group-hover:rotate-180" />
+                  <ChevronDown className={`w-3.5 h-3.5 transition-all duration-300 ${isProfileMenuOpen ? 'rotate-180 text-brand-light' : 'text-brand-textMuted'} group-hover:text-brand-light group-hover:rotate-180`} />
                 </div>
 
-                {/* Hover Dropdown Menu */}
-                <div className="absolute right-0 top-full mt-2 w-48 bg-brand-dark/95 border border-brand-border/60 backdrop-blur-md rounded-2xl shadow-2xl p-2 flex flex-col gap-1 transition-all duration-300 opacity-0 scale-95 pointer-events-none group-hover:opacity-100 group-hover:scale-100 group-hover:pointer-events-auto origin-top-right z-50 text-left before:absolute before:-top-2 before:left-0 before:right-0 before:h-2 before:content-['']">
+                {/* Dropdown Menu (Click-to-Open & Hover Fallback) */}
+                <div className={`absolute right-0 top-full mt-2 w-48 bg-brand-dark/95 border border-brand-border/60 backdrop-blur-md rounded-2xl shadow-2xl p-2 flex flex-col gap-1 transition-all duration-300 origin-top-right z-50 text-left before:absolute before:-top-2 before:left-0 before:right-0 before:h-2 before:content-[''] ${
+                  isProfileMenuOpen 
+                    ? "opacity-100 scale-100 pointer-events-auto" 
+                    : "opacity-0 scale-95 pointer-events-none"
+                } group-hover:opacity-100 group-hover:scale-100 group-hover:pointer-events-auto`}>
                   <button
                     onClick={() => setScreen("PROFILE")}
                     className="w-full text-left px-3 py-2.5 text-xs font-bold text-slate-350 hover:text-white hover:bg-brand-primary/10 rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
