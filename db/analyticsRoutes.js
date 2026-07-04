@@ -78,13 +78,13 @@ router.get("/stats", authenticateToken, async (req, res) => {
     const totalRegRow = await database.get("SELECT COUNT(*) as count FROM users");
     const totalRegistered = totalRegRow ? totalRegRow.count : 0;
 
-    const reg1dRow = await database.get("SELECT COUNT(*) as count FROM users WHERE created_at >= datetime('now', '-1 day')");
+    const reg1dRow = await database.get("SELECT COUNT(*) as count FROM users WHERE created_at >= NOW() - INTERVAL '1 day'");
     const registrationsLastDay = reg1dRow ? reg1dRow.count : 0;
 
-    const reg7dRow = await database.get("SELECT COUNT(*) as count FROM users WHERE created_at >= datetime('now', '-7 days')");
+    const reg7dRow = await database.get("SELECT COUNT(*) as count FROM users WHERE created_at >= NOW() - INTERVAL '7 days'");
     const registrationsLastWeek = reg7dRow ? reg7dRow.count : 0;
 
-    const reg30dRow = await database.get("SELECT COUNT(*) as count FROM users WHERE created_at >= datetime('now', '-30 days')");
+    const reg30dRow = await database.get("SELECT COUNT(*) as count FROM users WHERE created_at >= NOW() - INTERVAL '30 days'");
     const registrationsLastMonth = reg30dRow ? reg30dRow.count : 0;
 
     // 7. Guesses aggregation (Total & Correct)
@@ -158,9 +158,9 @@ router.get("/stats", authenticateToken, async (req, res) => {
     });
 
     // 9. Daily Activity (last 7 days visits)
-    // SQL compatible with both SQLite date functions
+    // SQL compatible with PostgreSQL date functions
     const dailyVisitsRows = await database.all(
-      `SELECT strftime('%Y-%m-%d', created_at) as date, COUNT(*) as count
+      `SELECT to_char(created_at, 'YYYY-MM-DD') as date, COUNT(*) as count
        FROM analytics_events
        WHERE event_type = 'VISIT'
        GROUP BY date
