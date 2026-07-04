@@ -151,7 +151,7 @@ export default function MainMenu({
 
   // Singleplayer highscore
   const spHighscore = isGuestSession
-    ? (localStorage.getItem("crossteam_singleplayer_highscore") || 0)
+    ? (localStorage.getItem("crossteam_clash_singleplayer_highscore") || 0)
     : (user?.singleplayer_highscore || 0);
 
   return (

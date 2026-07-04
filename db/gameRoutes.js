@@ -119,7 +119,7 @@ async function generateQuestionFromDB(difficulty) {
         AND t2.name IN (${eliteClubs.map(() => '?').join(',')})
         ${excEasyPartnerClause}
       GROUP BY pt2.team_id
-      HAVING common_count >= 2
+      HAVING COUNT(*) >= 2
       ORDER BY RANDOM()
       LIMIT 1
     `, [pivot.id, pivot.id, ...eliteClubs, ...excEasy]);
@@ -134,7 +134,7 @@ async function generateQuestionFromDB(difficulty) {
         WHERE pt1.team_id = ?
           AND t2.name IN (${eliteClubs.map(() => '?').join(',')})
         GROUP BY pt2.team_id
-        HAVING common_count >= 2
+        HAVING COUNT(*) >= 2
         ORDER BY RANDOM()
         LIMIT 1
       `, [pivot.id, pivot.id, ...eliteClubs]);
@@ -179,7 +179,7 @@ async function generateQuestionFromDB(difficulty) {
         AND t2.league IN (${normalLeagues.map(() => '?').join(',')})
         ${excNormPartnerClause}
       GROUP BY pt2.team_id
-      HAVING common_count >= 2
+      HAVING COUNT(*) >= 2
       ORDER BY RANDOM()
       LIMIT 1
     `, [pivot.id, pivot.id, ...normalLeagues, ...excNorm]);
@@ -194,7 +194,7 @@ async function generateQuestionFromDB(difficulty) {
         WHERE pt1.team_id = ?
           AND t2.league IN (${normalLeagues.map(() => '?').join(',')})
         GROUP BY pt2.team_id
-        HAVING common_count >= 2
+        HAVING COUNT(*) >= 2
         ORDER BY RANDOM()
         LIMIT 1
       `, [pivot.id, pivot.id, ...normalLeagues]);
@@ -212,7 +212,7 @@ async function generateQuestionFromDB(difficulty) {
       SELECT player_id, COUNT(team_id) AS team_count 
       FROM player_teams 
       GROUP BY player_id 
-      HAVING team_count >= 2 
+      HAVING COUNT(team_id) >= 2 
       ORDER BY RANDOM() 
       LIMIT 1
     `);
@@ -279,46 +279,55 @@ async function generateQuestionFromDB(difficulty) {
   let distractors = [];
   if (difficulty === 'easy') {
     distractors = await database.all(`
-      SELECT DISTINCT p.id, p.name, p.country, p.position, p.market_value
-      FROM players p
-      JOIN player_teams pt ON p.id = pt.player_id
-      WHERE (pt.team_id = ? OR pt.team_id = ?)
-        AND p.market_value >= 40000000
-        AND p.id NOT IN (
-          SELECT player_id FROM player_teams WHERE team_id = ?
-          INTERSECT
-          SELECT player_id FROM player_teams WHERE team_id = ?
-        )
+      SELECT id, name, country, position, market_value
+      FROM (
+        SELECT DISTINCT p.id, p.name, p.country, p.position, p.market_value
+        FROM players p
+        JOIN player_teams pt ON p.id = pt.player_id
+        WHERE (pt.team_id = ? OR pt.team_id = ?)
+          AND p.market_value >= 40000000
+          AND p.id NOT IN (
+            SELECT player_id FROM player_teams WHERE team_id = ?
+            INTERSECT
+            SELECT player_id FROM player_teams WHERE team_id = ?
+          )
+      ) sub
       ORDER BY RANDOM()
       LIMIT 3
     `, [team1Id, team2Id, team1Id, team2Id]);
   } else if (difficulty === 'normal') {
     distractors = await database.all(`
-      SELECT DISTINCT p.id, p.name, p.country, p.position, p.market_value
-      FROM players p
-      JOIN player_teams pt ON p.id = pt.player_id
-      WHERE (pt.team_id = ? OR pt.team_id = ?)
-        AND p.market_value >= 20000000 AND p.market_value < 40000000
-        AND p.id NOT IN (
-          SELECT player_id FROM player_teams WHERE team_id = ?
-          INTERSECT
-          SELECT player_id FROM player_teams WHERE team_id = ?
-        )
+      SELECT id, name, country, position, market_value
+      FROM (
+        SELECT DISTINCT p.id, p.name, p.country, p.position, p.market_value
+        FROM players p
+        JOIN player_teams pt ON p.id = pt.player_id
+        WHERE (pt.team_id = ? OR pt.team_id = ?)
+          AND p.market_value >= 20000000 AND p.market_value < 40000000
+          AND p.id NOT IN (
+            SELECT player_id FROM player_teams WHERE team_id = ?
+            INTERSECT
+            SELECT player_id FROM player_teams WHERE team_id = ?
+          )
+      ) sub
       ORDER BY RANDOM()
       LIMIT 3
     `, [team1Id, team2Id, team1Id, team2Id]);
   } else {
     distractors = await database.all(`
-      SELECT DISTINCT p.id, p.name, p.country, p.position, p.market_value
-      FROM players p
-      JOIN player_teams pt ON p.id = pt.player_id
-      WHERE (pt.team_id = ? OR pt.team_id = ?)
-        AND p.market_value < 20000000
-        AND p.id NOT IN (
-          SELECT player_id FROM player_teams WHERE team_id = ?
-          INTERSECT
-          SELECT player_id FROM player_teams WHERE team_id = ?
-        )
+      SELECT id, name, country, position, market_value
+      FROM (
+        SELECT DISTINCT p.id, p.name, p.country, p.position, p.market_value
+        FROM players p
+        JOIN player_teams pt ON p.id = pt.player_id
+        WHERE (pt.team_id = ? OR pt.team_id = ?)
+          AND p.market_value < 20000000
+          AND p.id NOT IN (
+            SELECT player_id FROM player_teams WHERE team_id = ?
+            INTERSECT
+            SELECT player_id FROM player_teams WHERE team_id = ?
+          )
+      ) sub
       ORDER BY RANDOM()
       LIMIT 3
     `, [team1Id, team2Id, team1Id, team2Id]);
@@ -363,21 +372,27 @@ async function generateQuestionFromDB(difficulty) {
     let randomFallback;
     if (difficulty === 'easy') {
       randomFallback = await database.all(`
-        SELECT DISTINCT p.id, p.name, p.country, p.position, p.market_value 
-        FROM players p
-        JOIN player_teams pt ON p.id = pt.player_id
-        WHERE p.id NOT IN (${placeholders || "0"}) 
-          AND p.market_value >= 25000000
+        SELECT id, name, country, position, market_value
+        FROM (
+          SELECT DISTINCT p.id, p.name, p.country, p.position, p.market_value 
+          FROM players p
+          JOIN player_teams pt ON p.id = pt.player_id
+          WHERE p.id NOT IN (${placeholders || "0"}) 
+            AND p.market_value >= 25000000
+        ) sub
         ORDER BY RANDOM() 
         LIMIT ?
       `, [...combinedExcluded, remainingNeeded]);
     } else if (difficulty === 'normal') {
       randomFallback = await database.all(`
-        SELECT DISTINCT p.id, p.name, p.country, p.position, p.market_value 
-        FROM players p
-        JOIN player_teams pt ON p.id = pt.player_id
-        WHERE p.id NOT IN (${placeholders || "0"}) 
-          AND p.market_value >= 10000000 AND p.market_value < 40000000
+        SELECT id, name, country, position, market_value
+        FROM (
+          SELECT DISTINCT p.id, p.name, p.country, p.position, p.market_value 
+          FROM players p
+          JOIN player_teams pt ON p.id = pt.player_id
+          WHERE p.id NOT IN (${placeholders || "0"}) 
+            AND p.market_value >= 10000000 AND p.market_value < 40000000
+        ) sub
         ORDER BY RANDOM() 
         LIMIT ?
       `, [...combinedExcluded, remainingNeeded]);
@@ -599,6 +614,55 @@ router.get('/daily', async (req, res) => {
   }
 });
 
+function mapTransferTeamName(name) {
+  if (!name) return '';
+  const clean = name.trim().toLowerCase();
+  
+  if (clean.startsWith('paris sg') || clean === 'psg' || clean.startsWith('paris saint-germain')) {
+    return 'paris saint-germain';
+  }
+  if (clean === 'man utd' || clean === 'manchester utd' || clean.startsWith('manchester united')) {
+    return 'manchester united';
+  }
+  if (clean === 'man city' || clean === 'manchester city') {
+    return 'manchester city';
+  }
+  if (clean === 'leeds' || clean === 'leeds united') {
+    return 'leeds united';
+  }
+  if (clean === 'newcastle' || clean === 'newcastle united') {
+    return 'newcastle united';
+  }
+  if (clean === 'west brom' || clean === 'west bromwich') {
+    return 'west bromwich albion';
+  }
+  if (clean === 'bayern' || clean === 'bayern munich' || clean === 'bayern munchen') {
+    return 'bayern munich';
+  }
+  if (clean === 'atletico' || clean === 'atletico madrid') {
+    return 'atletico madrid';
+  }
+  if (clean === 'inter' || clean === 'inter milan' || clean === 'internazionale') {
+    return 'internazionale';
+  }
+  if (clean === 'spurs' || clean === 'tottenham') {
+    return 'tottenham';
+  }
+  if (clean === 'sporting') {
+    return 'sporting cp';
+  }
+  if (clean === 'bilbao' || clean === 'athletic bilbao') {
+    return 'athletic bilbao';
+  }
+  if (clean === 'gladbach' || clean === 'monchengladbach') {
+    return 'borussia monchengladbach';
+  }
+  if (clean === 'basel' || clean === 'fc basel') {
+    return 'basel';
+  }
+  return clean;
+}
+
 /**
  * GET /api/game/puzzle/question
  * Generates a career path puzzle question.
@@ -643,11 +707,12 @@ router.get('/puzzle/question', async (req, res) => {
     while (maxRetries > 0) {
       maxRetries--;
       
-      // Select a random player who has at least 3 distinct destination teams in player_transfers
+      // Select a random famous player who has at least 3 distinct destination teams in player_transfers
       const randomPlayer = await database.get(`
         SELECT p.id, p.name, p.country, p.position 
         FROM players p
         JOIN player_transfers pt ON p.id = pt.player_id
+        WHERE p.market_value >= 15000000
         GROUP BY p.id
         HAVING COUNT(DISTINCT pt.to_team_name) >= 3
         ORDER BY RANDOM()
@@ -686,19 +751,29 @@ router.get('/puzzle/question', async (req, res) => {
 
       if (clubs.length < 3) continue;
 
-      // Find which clubs in the path exist in our teams table
+      // Find which clubs in the path exist in our teams table and build path objects with leagues
       const validHiddenOptions = [];
+      const pathWithLeagues = [];
       for (let i = 0; i < clubs.length; i++) {
         const clubName = clubs[i];
+        const resolvedName = mapTransferTeamName(clubName);
         const dbTeam = await database.get(`
           SELECT id, COALESCE(display_name, name) as name, league 
           FROM teams 
-          WHERE LOWER(name) = LOWER(?) OR LOWER(display_name) = LOWER(?)
+          WHERE LOWER(name) = LOWER(?) 
+             OR LOWER(display_name) = LOWER(?)
+             OR LOWER(name) LIKE '%' || ? || '%'
+             OR LOWER(display_name) LIKE '%' || ? || '%'
+             OR ? LIKE '%' || LOWER(name) || '%'
+             OR ? LIKE '%' || LOWER(display_name) || '%'
           LIMIT 1
-        `, [clubName, clubName]);
+        `, [clubName, clubName, resolvedName, resolvedName, resolvedName, resolvedName]);
         
         if (dbTeam) {
           validHiddenOptions.push({ index: i, dbTeam });
+          pathWithLeagues.push({ name: dbTeam.name, league: dbTeam.league });
+        } else {
+          pathWithLeagues.push({ name: clubName, league: null });
         }
       }
 
@@ -709,8 +784,8 @@ router.get('/puzzle/question', async (req, res) => {
       const correctAnswer = selected.dbTeam;
 
       // Build the path with '?'
-      const pathCopy = [...clubs];
-      pathCopy[selected.index] = '?';
+      const pathCopy = [...pathWithLeagues];
+      pathCopy[selected.index] = { name: '?', league: null };
 
       // Fetch 3 random distractors from the teams table
       const distractors = await database.all(`
@@ -731,7 +806,7 @@ router.get('/puzzle/question', async (req, res) => {
         playerPosition: randomPlayer.position,
         playerCountry: randomPlayer.country,
         path: pathCopy,
-        correctAnswer: { id: correctAnswer.id, name: correctAnswer.name },
+        correctAnswer: { id: correctAnswer.id, name: correctAnswer.name, league: correctAnswer.league },
         options: options
       });
     }

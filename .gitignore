@@ -25,6 +25,7 @@ game.db
 # Build Outputs & Temp files
 .tmp/
 temp/
+scratch/
 
 # Logs & Debugging
 logs/

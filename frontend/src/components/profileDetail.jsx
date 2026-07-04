@@ -140,7 +140,27 @@ export default function ProfileDetail({
               </button>
             </div>
           ) : (
-            <div className="flex flex-col gap-3.5 z-10 w-full">
+            <div className="flex flex-col gap-3.5 z-10 w-full text-left">
+              {/* Level & XP Progress Section */}
+              <div className="flex justify-between items-center text-xs text-brand-light font-bold">
+                <span>Account Level</span>
+                <span className="text-amber-450 font-black">Lv.{user?.level || 1}</span>
+              </div>
+              <div className="w-full bg-brand-dark/65 h-2.5 rounded-full overflow-hidden border border-brand-border/40 p-0.5 relative">
+                <div
+                  className="h-full bg-gradient-to-r from-amber-500 to-yellow-400 rounded-full"
+                  style={{
+                    width: `${(user?.xp || 0) % 100}%`
+                  }}
+                />
+              </div>
+              <div className="flex justify-between items-center text-[9px] text-brand-textMuted font-bold -mt-2">
+                <span>{(user?.xp || 0) % 100}/100 XP</span>
+                <span>Total: {user?.xp || 0} XP</span>
+              </div>
+              
+              <div className="h-px bg-brand-border/20 my-1" />
+
               <div className="flex justify-between items-center text-xs text-brand-textMuted font-bold">
                 <span>League Tier</span>
                 <span className="text-emerald-400 font-black tracking-wide uppercase">
@@ -197,18 +217,25 @@ export default function ProfileDetail({
                 </p>
               )}
             </div>
-          </div>
 
-          <div className="bg-brand-dark/40 border border-brand-border/40 p-4 rounded-xl text-center flex flex-col justify-center min-h-[90px]">
-            <p className="text-[10px] text-brand-textMuted uppercase font-bold tracking-wider font-sans">MMR Rating</p>
-            <p className="text-xl font-black text-brand-accent mt-1">
-              {isGuestSession ? "1000" : user?.mmr || 1000}
-            </p>
-            {!isGuestSession && (
-              <p className="text-[9px] text-brand-textMuted font-bold mt-0.5">
-                {user?.league || "Bronze V"}
+            <div className="bg-brand-dark/40 border border-brand-border/40 p-4 rounded-xl text-center flex flex-col justify-center min-h-[90px]">
+              <p className="text-[10px] text-brand-textMuted uppercase font-bold tracking-wider font-sans">MMR Rating</p>
+              <p className="text-xl font-black text-brand-accent mt-1">
+                {isGuestSession ? "1000" : user?.mmr || 1000}
               </p>
-            )}
+              {!isGuestSession && (
+                <p className="text-[9px] text-brand-textMuted font-bold mt-0.5">
+                  {user?.league || "Bronze V"}
+                </p>
+              )}
+            </div>
+
+            <div className="bg-brand-dark/40 border border-brand-border/40 p-4 rounded-xl text-center flex flex-col justify-center min-h-[90px]">
+              <p className="text-[10px] text-brand-textMuted uppercase font-bold tracking-wider font-sans">Single High Score</p>
+              <p className="text-xl font-black text-brand-primary mt-1.5">
+                {isGuestSession ? "—" : user?.singleplayer_highscore || 0}
+              </p>
+            </div>
           </div>
 
           {!isGuestSession && user && user.is_admin === 1 && (

@@ -10,11 +10,15 @@ import {
   HelpCircle,
   Flame,
   ArrowRight,
-  RotateCcw
+  RotateCcw,
+  Star,
+  X
 } from "lucide-react";
 import { logEvent } from "../utils/analytics";
+import { playCorrect, playWrong, playTimeout, playLevelUp } from "../utils/sounds";
+import { awardXP } from "../utils/xp";
 
-export default function CareerPuzzle({ user, isGuestSession, onBack }) {
+export default function CareerPuzzle({ user, isGuestSession, setUser, onBack }) {
   const [gameStatus, setGameStatus] = useState("LOADING"); // 'LOADING', 'PLAYING', 'ERROR'
   const [question, setQuestion] = useState(null);
   const [timerSeconds, setTimerSeconds] = useState(30);
@@ -23,16 +27,19 @@ export default function CareerPuzzle({ user, isGuestSession, onBack }) {
   const [roundFeedback, setRoundFeedback] = useState(null); // 'CORRECT', 'INCORRECT', 'TIMEOUT'
   const [streak, setStreak] = useState(0);
   const [bestStreak, setBestStreak] = useState(0);
+  const [puzzleXPResult, setPuzzleXPResult] = useState(null); // { xpAwarded, oldXP, newXP, oldLevel, newLevel, leveledUp }
+  const [showHelpModal, setShowHelpModal] = useState(false);
 
   const timerRef = useRef(null);
   const activeRef = useRef(false);
   const isFetchingRef = useRef(false);
+  const optionsRef = useRef(null);
 
   useEffect(() => {
     activeRef.current = true;
     
     // Load best streak from localStorage
-    const savedBest = localStorage.getItem("crossteam_puzzle_best_streak") || 0;
+    const savedBest = localStorage.getItem("crossteam_clash_puzzle_best_streak") || 0;
     setBestStreak(parseInt(savedBest, 10));
 
     fetchNextQuestion();
@@ -75,6 +82,7 @@ export default function CareerPuzzle({ user, isGuestSession, onBack }) {
     setSelectedOptionId(null);
     setRevealMode(false);
     setRoundFeedback(null);
+    setPuzzleXPResult(null);
     setTimerSeconds(30);
 
     try {
@@ -101,6 +109,7 @@ export default function CareerPuzzle({ user, isGuestSession, onBack }) {
   // Handle Timeout
   const handleTimeout = () => {
     if (!activeRef.current) return;
+    playTimeout();
     setRoundFeedback("TIMEOUT");
     setRevealMode(true);
     updateStreak(false);
@@ -117,6 +126,31 @@ export default function CareerPuzzle({ user, isGuestSession, onBack }) {
     setRevealMode(true);
     updateStreak(isCorrect);
 
+    if (isCorrect) {
+      playCorrect();
+      if (!isGuestSession && user) {
+        awardXP(10, "singleplayer").then((res) => {
+          if (!res || !activeRef.current) return;
+          if (res.leveledUp) {
+            playLevelUp();
+          }
+          setPuzzleXPResult({
+            xpAwarded: 10,
+            oldXP: res.newXP - 10,
+            newXP: res.newXP,
+            oldLevel: Math.floor((res.newXP - 10) / 100) + 1,
+            newLevel: res.newLevel,
+            leveledUp: res.leveledUp
+          });
+          if (setUser) {
+            setUser((prev) => prev ? { ...prev, xp: res.newXP, level: res.newLevel } : null);
+          }
+        });
+      }
+    } else {
+      playWrong();
+    }
+
     logEvent("PUZZLE_ANSWER", {
       playerName: question.playerName,
       isCorrect: isCorrect,
@@ -131,11 +165,16 @@ export default function CareerPuzzle({ user, isGuestSession, onBack }) {
       setStreak(nextStreak);
       if (nextStreak > bestStreak) {
         setBestStreak(nextStreak);
-        localStorage.setItem("crossteam_puzzle_best_streak", nextStreak.toString());
+        localStorage.setItem("crossteam_clash_puzzle_best_streak", nextStreak.toString());
       }
     } else {
       setStreak(0);
     }
+  };
+
+  const handlePlaceholderClick = () => {
+    if (revealMode) return;
+    optionsRef.current?.scrollIntoView({ behavior: "smooth" });
   };
 
   return (
@@ -148,14 +187,18 @@ export default function CareerPuzzle({ user, isGuestSession, onBack }) {
         >
           <ArrowLeft className="w-4.5 h-4.5" /> Back to Menu
         </button>
-        <div className="flex items-center gap-2 text-brand-primary bg-brand-primary/10 border border-brand-primary/30 rounded-xl px-4 py-1.5 text-xs font-black tracking-widest uppercase shadow-sm">
+        <button
+          onClick={() => setShowHelpModal(true)}
+          className="flex items-center gap-2 text-brand-primary bg-brand-primary/10 hover:bg-brand-primary/20 border border-brand-primary/30 rounded-xl px-4 py-1.5 text-xs font-black tracking-widest uppercase shadow-sm cursor-pointer transition-all active:scale-95"
+          title="How to Play Career Puzzle"
+        >
           <HelpCircle className="w-4 h-4 text-brand-primary animate-pulse" />
           <span>CAREER PUZZLE</span>
-        </div>
+        </button>
       </div>
 
-      {/* Stats bar */}
-      <div className="w-full flex justify-between items-center mb-6 px-1 text-xs">
+      {/* Stats bar (Sticky Floating Header) */}
+      <div className="w-full flex justify-between items-center mb-6 px-3 py-2.5 text-xs sticky top-3 z-45 bg-brand-dark/80 backdrop-blur-md rounded-2xl border border-brand-border/25 shadow-md animate-scale-in">
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-1 bg-orange-500/10 border border-orange-500/20 text-orange-400 rounded-xl px-3 py-1 font-bold">
             <Flame className="w-4 h-4 fill-orange-500/20" /> Streak: {streak}
@@ -218,23 +261,44 @@ export default function CareerPuzzle({ user, isGuestSession, onBack }) {
             
             <div className="w-full flex flex-wrap items-center justify-center gap-y-4 gap-x-2">
               {question.path.map((club, idx) => {
-                const isHidden = club === "?";
+                const isHidden = typeof club === "object" ? club.name === "?" : club === "?";
+                const clubName = typeof club === "object" ? club.name : club;
+                const clubLeague = typeof club === "object" ? club.league : null;
                 const showArrow = idx < question.path.length - 1;
 
                 return (
                   <React.Fragment key={idx}>
                     {/* Club Node */}
                     {isHidden ? (
-                      <div className={`px-5 py-3.5 rounded-2xl border font-black text-sm uppercase transition-all duration-500 shadow-sm flex items-center justify-center min-w-[120px] ${
+                      <div 
+                        onClick={handlePlaceholderClick}
+                        title={revealMode ? "Correct answer revealed!" : "Click to scroll down to options!"}
+                        className={`px-5 py-3.5 rounded-2xl border font-black text-sm uppercase transition-all duration-500 shadow-sm flex flex-col items-center justify-center min-w-[120px] cursor-pointer active:scale-95 ${
                         revealMode 
-                          ? "bg-emerald-500/20 border-emerald-500 text-emerald-400 animate-scale-in" 
-                          : "bg-brand-secondary/10 border-brand-secondary/50 text-brand-secondary animate-pulse"
+                          ? "bg-emerald-500/20 border-emerald-500 text-emerald-400 animate-scale-in cursor-help" 
+                          : "bg-brand-secondary/10 border-brand-secondary/50 text-brand-secondary animate-pulse hover:border-brand-secondary hover:shadow-[0_0_15px_rgba(245,158,11,0.2)] hover:scale-105"
                       }`}>
-                        {revealMode ? question.correctAnswer.name : "❓ Which Club?"}
+                        {revealMode ? (
+                          <>
+                            <span className="text-emerald-400 font-extrabold text-sm uppercase leading-snug">
+                              {question.correctAnswer.name}
+                            </span>
+                            <span className="text-[9px] text-emerald-500/80 font-bold uppercase tracking-wider mt-0.5 leading-none">
+                              {question.correctAnswer.league || "OTHER"}
+                            </span>
+                          </>
+                        ) : (
+                          "❓ Which Club?"
+                        )}
                       </div>
                     ) : (
-                      <div className="px-4 py-3 rounded-2xl bg-brand-dark/40 border border-brand-border/60 text-brand-light font-bold text-xs uppercase shadow-sm">
-                        {club}
+                      <div className="flex flex-col items-center justify-center px-4 py-2.5 rounded-2xl bg-brand-dark/40 border border-brand-border/60 shadow-sm text-center">
+                        <span className="text-brand-light font-bold text-xs uppercase leading-snug">
+                          {clubName}
+                        </span>
+                        <span className="text-[9px] text-brand-textMuted font-bold uppercase tracking-wider mt-0.5 leading-none">
+                          {clubLeague || "OTHER"}
+                        </span>
                       </div>
                     )}
 
@@ -250,25 +314,65 @@ export default function CareerPuzzle({ user, isGuestSession, onBack }) {
 
           {/* Result banner overlay if revealed */}
           {revealMode && (
-            <div className={`w-full p-4 rounded-2xl border text-center font-black uppercase text-xs tracking-wider animate-scale-in ${
-              roundFeedback === "CORRECT"
-                ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
-                : roundFeedback === "TIMEOUT"
-                ? "bg-rose-500/10 border-rose-500/30 text-rose-400"
-                : "bg-rose-500/10 border-rose-500/30 text-rose-400"
-            }`}>
-              {roundFeedback === "CORRECT" ? (
-                <span>🎉 Bravo! Correct answer: {question.correctAnswer.name}</span>
-              ) : roundFeedback === "TIMEOUT" ? (
-                <span>⏱️ Time Out! Correct answer: {question.correctAnswer.name}</span>
-              ) : (
-                <span>❌ Wrong Answer! Correct answer: {question.correctAnswer.name}</span>
+            <div className="w-full flex flex-col gap-4">
+              <div className={`w-full p-4 rounded-2xl border text-center font-black uppercase text-xs tracking-wider animate-scale-in ${
+                roundFeedback === "CORRECT"
+                  ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
+                  : "bg-rose-500/10 border-rose-500/30 text-rose-400"
+              }`}>
+                {roundFeedback === "CORRECT" ? (
+                  <span>🎉 Bravo! Correct answer: {question.correctAnswer.name}</span>
+                ) : roundFeedback === "TIMEOUT" ? (
+                  <span>⏱️ Time Out! Correct answer: {question.correctAnswer.name}</span>
+                ) : (
+                  <span>❌ Wrong Answer! Correct answer: {question.correctAnswer.name}</span>
+                )}
+              </div>
+
+              {/* XP Progress Bar on Success */}
+              {!isGuestSession && user && puzzleXPResult && roundFeedback === "CORRECT" && (
+                <div className="w-full bg-brand-dark/40 border border-brand-border/30 p-5 rounded-2xl flex flex-col gap-3 text-left animate-scale-in">
+                  <div className="flex justify-between items-center">
+                    <span className="text-[10px] uppercase font-black tracking-widest text-brand-textMuted flex items-center gap-1">
+                      <Sparkles className="w-3.5 h-3.5 text-emerald-400 fill-emerald-400" />
+                      Puzzle Solved XP
+                    </span>
+                    <span className="text-sm font-black text-emerald-450">
+                      +{puzzleXPResult.xpAwarded} XP
+                    </span>
+                  </div>
+
+                  {/* Level indicators */}
+                  <div className="flex justify-between items-center text-xs font-bold text-brand-light mt-1">
+                    <span>Level {puzzleXPResult.oldLevel}</span>
+                    {puzzleXPResult.leveledUp && (
+                      <span className="text-amber-400 animate-bounce flex items-center gap-1">
+                        🎉 LEVEL UP! → Level {puzzleXPResult.newLevel}
+                      </span>
+                    )}
+                    <span>Level {puzzleXPResult.leveledUp ? puzzleXPResult.newLevel : puzzleXPResult.oldLevel + 1}</span>
+                  </div>
+
+                  {/* Progress Bar Container */}
+                  <div className="w-full bg-brand-dark/60 h-2.5 rounded-full overflow-hidden border border-brand-border/40 p-0.5 relative">
+                    <div
+                      className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full transition-all duration-1000 shadow-[0_0_12px_rgba(16,185,129,0.3)]"
+                      style={{
+                        width: `${puzzleXPResult.newXP % 100}%`
+                      }}
+                    />
+                  </div>
+                  
+                  <p className="text-[9px] text-brand-textMuted font-bold text-center mt-0.5">
+                    {puzzleXPResult.newXP % 100}/100 XP to next level
+                  </p>
+                </div>
               )}
             </div>
           )}
 
           {/* Options / Multiple choice */}
-          <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-4 mt-2">
+          <div ref={optionsRef} className="w-full grid grid-cols-1 sm:grid-cols-2 gap-4 mt-2">
             {question.options.map((option) => {
               const isSelected = selectedOptionId === option.id;
               const isCorrectAnswer = option.id === question.correctAnswer.id;
@@ -322,6 +426,68 @@ export default function CareerPuzzle({ user, isGuestSession, onBack }) {
               Next Puzzle
             </button>
           )}
+        </div>
+      )}
+
+      {/* Help Modal */}
+      {showHelpModal && (
+        <div
+          onClick={() => setShowHelpModal(false)}
+          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-fade-in"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-md bg-gradient-to-b from-brand-primary/10 to-brand-dark glass-panel rounded-3xl border border-brand-primary/35 shadow-2xl p-8 flex flex-col gap-6 animate-scale-in"
+          >
+            {/* Close button */}
+            <button
+              onClick={() => setShowHelpModal(false)}
+              className="absolute top-4 right-4 p-2 rounded-full bg-white/5 hover:bg-white/10 text-brand-textMuted hover:text-white transition-all cursor-pointer border-none"
+              title="Close"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="flex flex-col items-center gap-3 text-center">
+              <div className="p-4 bg-brand-primary/15 rounded-2xl text-brand-primary shadow-[0_0_15px_rgba(22,163,74,0.2)] animate-bounce-slow">
+                <HelpCircle className="w-8 h-8 text-brand-primary" />
+              </div>
+              <h3 className="text-xl font-black text-brand-light uppercase tracking-wide">
+                Career Puzzle Rules
+              </h3>
+              <p className="text-xs text-brand-textMuted font-bold uppercase tracking-widest leading-none">
+                How to play the career puzzle mode
+              </p>
+            </div>
+
+            <div className="flex flex-col gap-3 text-left">
+              <div className="flex items-start gap-3 bg-white/5 rounded-xl p-3 border border-white/10">
+                <span className="w-6 h-6 flex-shrink-0 bg-emerald-500/20 text-emerald-400 rounded-full flex items-center justify-center text-xs font-black">1</span>
+                <p className="text-xs text-brand-textMuted leading-relaxed">
+                  You are shown a professional footballer's chronological transfer history timeline.
+                </p>
+              </div>
+              <div className="flex items-start gap-3 bg-white/5 rounded-xl p-3 border border-white/10">
+                <span className="w-6 h-6 flex-shrink-0 bg-emerald-500/20 text-emerald-400 rounded-full flex items-center justify-center text-xs font-black">2</span>
+                <p className="text-xs text-brand-textMuted leading-relaxed">
+                  One of the clubs in this timeline is hidden under the <span className="text-brand-secondary font-extrabold">❓ Which Club?</span> node.
+                </p>
+              </div>
+              <div className="flex items-start gap-3 bg-white/5 rounded-xl p-3 border border-white/10">
+                <span className="w-6 h-6 flex-shrink-0 bg-emerald-500/20 text-emerald-400 rounded-full flex items-center justify-center text-xs font-black">3</span>
+                <p className="text-xs text-brand-textMuted leading-relaxed">
+                  Look at the player's info card, analyze their career path leagues, and select the correct option to build your streak and earn XP!
+                </p>
+              </div>
+            </div>
+
+            <button
+              onClick={() => setShowHelpModal(false)}
+              className="w-full bg-emerald-500 hover:bg-emerald-400 text-white font-black text-xs uppercase tracking-wider py-3.5 rounded-xl transition-all shadow-md cursor-pointer active:scale-95 border-none"
+            >
+              Let's Play
+            </button>
+          </div>
         </div>
       )}
     </div>

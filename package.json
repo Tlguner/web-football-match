@@ -4,6 +4,7 @@
   "description": "Multiplayer guessing game",
   "main": "server.js",
   "scripts": {
+    "build": "npm install --prefix frontend && npm run build --prefix frontend",
     "start": "node server.js",
     "db:seed-legends": "node db/seed_legends.js"
   },
@@ -15,6 +16,7 @@
     "google-auth-library": "^10.6.2",
     "jsonwebtoken": "^9.0.3",
     "nodemailer": "^9.0.1",
+    "pg": "^8.22.0",
     "socket.io": "^4.7.5",
     "sqlite": "^5.1.1",
     "sqlite3": "^6.0.1"

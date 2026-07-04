@@ -13,9 +13,12 @@ import {
   User,
   Heart,
   HelpCircle,
-  Copy
+  Copy,
+  Star,
 } from "lucide-react";
 import { logEvent } from "../utils/analytics";
+import { playCorrect, playWrong, playTimeout, playLevelUp } from "../utils/sounds";
+import { calculateXP, awardXP } from "../utils/xp";
 
 export default function DailyChallenge({ user, isGuestSession, onBack }) {
   const [gameStatus, setGameStatus] = useState("LOADING"); // 'LOADING', 'READY', 'PLAYING', 'COMPLETED'
@@ -26,6 +29,7 @@ export default function DailyChallenge({ user, isGuestSession, onBack }) {
   const [attemptResult, setAttemptResult] = useState(null); // 'CORRECT', 'INCORRECT', 'TIMEOUT'
   const [secondsSpent, setSecondsSpent] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [dailyXPResult, setDailyXPResult] = useState(null); // { xpAwarded, oldXP, newXP, oldLevel, newLevel, leveledUp }
 
   // Time remaining to next daily challenge (midnight)
   const [timeToNext, setTimeToNext] = useState("");
@@ -135,6 +139,7 @@ export default function DailyChallenge({ user, isGuestSession, onBack }) {
 
   // Handle Timeout
   const handleTimeout = () => {
+    playTimeout();
     saveAttempt("TIMEOUT", null, 30);
   };
 
@@ -145,6 +150,30 @@ export default function DailyChallenge({ user, isGuestSession, onBack }) {
     const isCorrect = option.id === challengeData.correctAnswer.id;
     const timeSpent = 30 - timerSeconds;
     const result = isCorrect ? "CORRECT" : "INCORRECT";
+
+    if (isCorrect) {
+      playCorrect();
+      // Award XP
+      if (!isGuestSession && user) {
+        const earned = calculateXP({ source: "daily", timeRemaining: timerSeconds, maxTime: 30 });
+        awardXP(earned, "daily").then((res) => {
+          if (!res || !activeRef.current) return;
+          if (res.leveledUp) {
+            playLevelUp();
+          }
+          setDailyXPResult({
+            xpAwarded: earned,
+            oldXP: res.newXP - earned,
+            newXP: res.newXP,
+            oldLevel: Math.floor((res.newXP - earned) / 100) + 1,
+            newLevel: res.newLevel,
+            leveledUp: res.leveledUp
+          });
+        });
+      }
+    } else {
+      playWrong();
+    }
 
     setSelectedOptionId(option.id);
     saveAttempt(result, option.id, timeSpent);
@@ -185,7 +214,7 @@ export default function DailyChallenge({ user, isGuestSession, onBack }) {
 
   // Update streaks in localStorage
   const updateDailyStats = (isWon) => {
-    const statsKey = "crossteam_daily_stats";
+    const statsKey = "crossteam_clash_daily_stats";
     let stats = {
       played: 0,
       won: 0,
@@ -226,39 +255,130 @@ export default function DailyChallenge({ user, isGuestSession, onBack }) {
 
   const getStats = () => {
     const defaultStats = { played: 0, won: 0, currentStreak: 0, maxStreak: 0 };
-    const saved = localStorage.getItem("crossteam_daily_stats");
+    const saved = localStorage.getItem("crossteam_clash_daily_stats");
     if (saved) {
       try { return JSON.parse(saved); } catch (e) {}
     }
     return defaultStats;
   };
 
-  // Share Results Functionality
-  const handleShare = () => {
+  // Generate and download/share a Canvas card image
+  const handleShare = async () => {
     const stats = getStats();
-    const resultEmoji = attemptResult === "CORRECT" ? "🟩" : attemptResult === "TIMEOUT" ? "🟥 (Time Out)" : "🟥";
-    const timeInfo = attemptResult === "CORRECT" ? `⏱️ Time: ${secondsSpent}s` : "";
-    
-    const shareText = `⚽ CrossTeam Clash Daily Challenge #${challengeData.date}
-📊 Result: ${resultEmoji} ${timeInfo}
-🔥 Current Streak: ${stats.currentStreak} Days!
+    const resultEmoji = attemptResult === "CORRECT" ? "✅" : "❌";
+    const timeInfo = attemptResult === "CORRECT" ? `${secondsSpent}s` : "—";
 
-Play now if you trust your football knowledge:
-${window.location.origin}/daily`;
+    // Canvas share card (480 x 280)
+    const W = 480, H = 280;
+    const canvas = document.createElement("canvas");
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext("2d");
 
-    const copyText = () => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    };
+    // Background gradient
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, "#0d1117");
+    bg.addColorStop(1, "#0f2419");
+    ctx.fillStyle = bg;
+    ctx.roundRect(0, 0, W, H, 20);
+    ctx.fill();
 
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard
-        .writeText(shareText)
-        .then(copyText)
-        .catch(() => fallbackCopy(shareText));
-    } else {
-      fallbackCopy(shareText);
+    // Accent border
+    ctx.strokeStyle = "#10b981";
+    ctx.lineWidth = 2;
+    ctx.roundRect(1, 1, W - 2, H - 2, 20);
+    ctx.stroke();
+
+    // Title
+    ctx.fillStyle = "#10b981";
+    ctx.font = "bold 13px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("⚽ CROSSTEAM CLASH DAILY", W / 2, 36);
+
+    // Date
+    ctx.fillStyle = "#6b7280";
+    ctx.font = "11px system-ui, sans-serif";
+    ctx.fillText(challengeData?.date || "", W / 2, 56);
+
+    // Divider
+    ctx.strokeStyle = "#1f4028";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(30, 68);
+    ctx.lineTo(W - 30, 68);
+    ctx.stroke();
+
+    // Team matchup
+    const t1 = challengeData?.team1?.name || "Team A";
+    const t2 = challengeData?.team2?.name || "Team B";
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 18px system-ui, sans-serif";
+    ctx.textAlign = "center";
+
+    // Truncate long names
+    const maxW = 160;
+    const truncate = (str) => str.length > 18 ? str.slice(0, 16) + "…" : str;
+    ctx.fillText(truncate(t1), W / 2 - 80, 108);
+    ctx.fillStyle = "#10b981";
+    ctx.font = "bold 20px system-ui, sans-serif";
+    ctx.fillText("⚡", W / 2, 108);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 18px system-ui, sans-serif";
+    ctx.fillText(truncate(t2), W / 2 + 80, 108);
+
+    // Result
+    ctx.font = "bold 36px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(resultEmoji, W / 2, 160);
+
+    ctx.fillStyle = attemptResult === "CORRECT" ? "#10b981" : "#ef4444";
+    ctx.font = "bold 14px system-ui, sans-serif";
+    const resultLabel = attemptResult === "CORRECT" ? `Correct! in ${timeInfo}` : attemptResult === "TIMEOUT" ? "Time Out!" : "Wrong!";
+    ctx.fillText(resultLabel, W / 2, 185);
+
+    // Streak
+    ctx.fillStyle = "#f59e0b";
+    ctx.font = "bold 12px system-ui, sans-serif";
+    ctx.fillText(`🔥 ${stats.currentStreak} day streak`, W / 2, 210);
+
+    // Footer
+    ctx.fillStyle = "#374151";
+    ctx.font = "11px system-ui, sans-serif";
+    ctx.fillText(window.location.hostname, W / 2, 250);
+
+    // Try to copy image to clipboard, fallback to text
+    try {
+      canvas.toBlob(async (blob) => {
+        if (!blob) throw new Error("Canvas blob failed");
+        try {
+          await navigator.clipboard.write([
+            new ClipboardItem({ "image/png": blob }),
+          ]);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 2500);
+        } catch {
+          // Fallback: download image
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `crossteam-daily-${challengeData?.date}.png`;
+          a.click();
+          URL.revokeObjectURL(url);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 2500);
+        }
+      }, "image/png");
+    } catch (err) {
+      console.error("Share card generation failed:", err);
     }
+  };
+
+  const handleTweet = () => {
+    const stats = getStats();
+    const resultEmoji = attemptResult === "CORRECT" ? "🟩" : attemptResult === "TIMEOUT" ? "🟥" : "🟥";
+    const timeInfo = attemptResult === "CORRECT" ? `in ${secondsSpent}s ⏱️` : "";
+    const text = `⚽ CrossTeam Clash Daily ${challengeData?.date}\n${resultEmoji} ${timeInfo}\n🔥 ${stats.currentStreak} day streak\n\nPlay: ${window.location.origin}/daily`;
+    window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`, "_blank");
   };
 
   const fallbackCopy = (text) => {
@@ -284,6 +404,9 @@ ${window.location.origin}/daily`;
 
   return (
     <div className="flex-1 w-full max-w-4xl mx-auto flex flex-col justify-start py-6 px-4 animate-scale-in">
+
+
+
       {/* Header */}
       <div className="flex justify-between items-center mb-6">
         <button
@@ -502,6 +625,46 @@ ${window.location.origin}/daily`;
                   You successfully guessed today's connection! 
                   Correct answer: **{challengeData.correctAnswer.name}** (solved in {secondsSpent} seconds).
                 </p>
+
+                {/* XP Progress Bar on Daily Challenge Success */}
+                {!isGuestSession && user && dailyXPResult && (
+                  <div className="w-full max-w-md bg-brand-dark/40 border border-brand-border/30 p-5 rounded-2xl flex flex-col gap-3 mt-4 text-left animate-scale-in">
+                    <div className="flex justify-between items-center">
+                      <span className="text-[10px] uppercase font-black tracking-widest text-brand-textMuted flex items-center gap-1">
+                        <Sparkles className="w-3.5 h-3.5 text-emerald-400 fill-emerald-400" />
+                        Daily Challenge XP
+                      </span>
+                      <span className="text-sm font-black text-emerald-450">
+                        +{dailyXPResult.xpAwarded} XP
+                      </span>
+                    </div>
+
+                    {/* Level indicators */}
+                    <div className="flex justify-between items-center text-xs font-bold text-brand-light mt-1">
+                      <span>Level {dailyXPResult.oldLevel}</span>
+                      {dailyXPResult.leveledUp && (
+                        <span className="text-amber-400 animate-bounce flex items-center gap-1">
+                          🎉 LEVEL UP! → Level {dailyXPResult.newLevel}
+                        </span>
+                      )}
+                      <span>Level {dailyXPResult.leveledUp ? dailyXPResult.newLevel : dailyXPResult.oldLevel + 1}</span>
+                    </div>
+
+                    {/* Progress Bar Container */}
+                    <div className="w-full bg-brand-dark/60 h-3 rounded-full overflow-hidden border border-brand-border/40 p-0.5 relative">
+                      <div
+                        className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full transition-all duration-1000 shadow-[0_0_12px_rgba(16,185,129,0.3)]"
+                        style={{
+                          width: `${dailyXPResult.newXP % 100}%`
+                        }}
+                      />
+                    </div>
+                    
+                    <p className="text-[9px] text-brand-textMuted font-bold text-center mt-0.5">
+                      {dailyXPResult.newXP % 100}/100 XP to next level
+                    </p>
+                  </div>
+                )}
               </>
             ) : (
               <>
@@ -518,7 +681,7 @@ ${window.location.origin}/daily`;
             )}
 
             {/* Sharing & Countdown Section */}
-            <div className="w-full max-w-sm mt-4 flex flex-col sm:flex-row gap-4 items-center">
+            <div className="w-full max-w-sm mt-4 flex flex-col sm:flex-row gap-3 items-center">
               <button
                 onClick={handleShare}
                 className={`flex-1 w-full rounded-2xl py-3.5 text-xs font-black uppercase tracking-widest transition-all duration-300 flex items-center justify-center gap-2 cursor-pointer border-none ${
@@ -528,19 +691,29 @@ ${window.location.origin}/daily`;
                 }`}
               >
                 {copied ? (
-                  <>Score Copied! ✓</>
+                  <>Card Saved! ✓</>
                 ) : (
                   <>
-                    <Share2 className="w-4 h-4" />
-                    Share Result
+                    <Copy className="w-4 h-4" />
+                    Share Card
                   </>
                 )}
               </button>
-              
-              <div className="flex-1 w-full glass-panel py-2 px-4 rounded-2xl border border-brand-border/40 text-center flex flex-col justify-center gap-0.5">
-                <span className="text-[9px] text-brand-textMuted font-bold uppercase tracking-wider">TIME TO NEXT CHALLENGE</span>
-                <span className="text-base font-black font-mono text-brand-light">{timeToNext}</span>
-              </div>
+
+              <button
+                onClick={handleTweet}
+                className="flex-1 w-full rounded-2xl py-3.5 text-xs font-black uppercase tracking-widest transition-all duration-300 flex items-center justify-center gap-2 cursor-pointer bg-[#1DA1F2]/90 hover:bg-[#1DA1F2] text-white hover:scale-[1.03] active:scale-[0.98] shadow-[0_4px_20px_rgba(29,161,242,0.2)]"
+              >
+                <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
+                  <path d="M23.953 4.57a10 10 0 01-2.825.775 4.958 4.958 0 002.163-2.723c-.951.555-2.005.959-3.127 1.184a4.92 4.92 0 00-8.384 4.482C7.69 8.095 4.067 6.13 1.64 3.162a4.822 4.822 0 00-.666 2.475c0 1.71.87 3.213 2.188 4.096a4.904 4.904 0 01-2.228-.616v.06a4.923 4.923 0 003.946 4.827 4.996 4.996 0 01-2.212.085 4.936 4.936 0 004.604 3.417 9.867 9.867 0 01-6.102 2.105c-.39 0-.779-.023-1.17-.067a13.995 13.995 0 007.557 2.209c9.053 0 13.998-7.496 13.998-13.985 0-.21 0-.42-.015-.63A9.935 9.935 0 0024 4.59z"/>
+                </svg>
+                Tweet
+              </button>
+            </div>
+
+            <div className="flex-1 w-full glass-panel py-2 px-4 rounded-2xl border border-brand-border/40 text-center flex flex-col justify-center gap-0.5 max-w-sm">
+              <span className="text-[9px] text-brand-textMuted font-bold uppercase tracking-wider">TIME TO NEXT CHALLENGE</span>
+              <span className="text-base font-black font-mono text-brand-light">{timeToNext}</span>
             </div>
           </div>
 

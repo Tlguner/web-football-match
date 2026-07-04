@@ -31,6 +31,9 @@ const otpResetLimiter = rateLimit({
 });
 
 function logOtpDebug(username, email, otpCode, type) {
+  if (process.env.NODE_ENV === "production") {
+    return; // Never write plaintext OTPs to file in production
+  }
   const filePath = path.join(__dirname, "..", "otp_debug.log");
   const logMessage = `[${type}] Username: ${username} | Email: ${email} | OTP Code: ${otpCode} | Sent At: ${new Date().toISOString()} | Expires In: 2 minutes\n`;
   fs.appendFile(filePath, logMessage, (err) => {
@@ -97,18 +100,18 @@ async function sendOtpEmail(email, username, otpCode, type) {
     });
 
     const subject = type === "registration" 
-      ? "Activate Your Crossteam Clash Account" 
-      : "Reset Your Crossteam Clash Password";
+      ? "Activate Your CrossTeam Clash Account" 
+      : "Reset Your CrossTeam Clash Password";
 
     const htmlContent = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e1e8ed; border-radius: 12px; background-color: #fafbfc;">
         <div style="text-align: center; border-bottom: 2px solid #10b981; padding-bottom: 15px;">
-          <h2 style="color: #10b981; margin: 0; text-transform: uppercase;">Crossteam Clash</h2>
+          <h2 style="color: #10b981; margin: 0; text-transform: uppercase;">CrossTeam Clash</h2>
           <p style="color: #657786; margin: 5px 0 0 0; font-size: 12px; font-weight: bold; text-transform: uppercase;">Football Grid Arena</p>
         </div>
         <div style="padding: 20px 10px; color: #292f33; line-height: 1.6;">
           <p>Hello <strong>${username}</strong>,</p>
-          <p>Thank you for playing Crossteam Clash! Here is your 6-digit verification code:</p>
+          <p>Thank you for playing CrossTeam Clash! Here is your 6-digit verification code:</p>
           <div style="background-color: #f1f3f4; border: 1px dashed #10b981; text-align: center; padding: 15px; margin: 20px 0; border-radius: 8px;">
             <span style="font-size: 32px; font-weight: 900; letter-spacing: 5px; color: #10b981;">${otpCode}</span>
           </div>
@@ -121,7 +124,7 @@ async function sendOtpEmail(email, username, otpCode, type) {
     `;
 
     await transporter.sendMail({
-      from: `"Crossteam Clash" <${user}>`,
+      from: `"CrossTeam Clash" <${user}>`,
       to: email,
       subject: subject,
       html: htmlContent,
@@ -210,11 +213,15 @@ router.post("/register", authLimiter, async (req, res) => {
       // Attempt to send real email via SMTP
       await sendOtpEmail(trimmedEmail, trimmedUsername, otpCode, "registration");
 
-      console.log("\n=======================================================");
-      console.log(`✉️ REGISTRATION OTP code for user: ${trimmedUsername}`);
-      console.log(`Email: ${trimmedEmail}`);
-      console.log(`OTP Code: ${otpCode}`);
-      console.log("=======================================================\n");
+      if (process.env.NODE_ENV !== "production") {
+        console.log("\n=======================================================");
+        console.log(`✉️ REGISTRATION OTP code for user: ${trimmedUsername}`);
+        console.log(`Email: ${trimmedEmail}`);
+        console.log(`OTP Code: ${otpCode}`);
+        console.log("=======================================================\n");
+      } else {
+        console.log(`[Auth] OTP registration generated for user: ${trimmedUsername}`);
+      }
       
       return res.status(201).json({
         message: "Registration successful! A verification code has been sent to your email address.",
@@ -300,6 +307,8 @@ router.post("/login", authLimiter, async (req, res) => {
       losses: user.losses,
       singleplayer_highscore: user.singleplayer_highscore || 0,
       is_admin: user.is_admin || 0,
+      xp: user.xp || 0,
+      level: user.level || 1,
     });
   } catch (err) {
     console.error("Error during login:", err);
@@ -328,7 +337,7 @@ router.get("/me", authenticateToken, async (req, res) => {
   try {
     const database = await db.getDB();
     const user = await database.get(
-      "SELECT id, username, email, avatar_url, mmr, league, wins, losses, singleplayer_highscore, is_admin, created_at FROM users WHERE id = ?",
+      "SELECT id, username, email, avatar_url, mmr, league, wins, losses, singleplayer_highscore, is_admin, xp, level, created_at FROM users WHERE id = ?",
       [req.user.id]
     );
 
@@ -379,14 +388,20 @@ router.post("/forgot-password", otpResetLimiter, async (req, res) => {
     await sendOtpEmail(user.email, user.username, token, "reset");
 
     // Simulate sending email by logging reset token & URL link to server terminal
-    console.log("\n=======================================================");
-    console.log(`🔑 PASSWORD RESET REQUEST (OTP) for user: ${user.username}`);
-    console.log(`Email: ${user.email}`);
-    console.log(`OTP Code: ${token}`);
-    console.log("=======================================================\n");
+    if (process.env.NODE_ENV !== "production") {
+      console.log("\n=======================================================");
+      console.log(`🔑 PASSWORD RESET REQUEST (OTP) for user: ${user.username}`);
+      console.log(`Email: ${user.email}`);
+      console.log(`OTP Code: ${token}`);
+      console.log("=======================================================\n");
+    } else {
+      console.log(`[Auth] Password reset OTP generated for user: ${user.username}`);
+    }
 
     return res.json({ 
-      message: "Password reset OTP code generated! Please check the server terminal logs or otp_debug.log."
+      message: process.env.NODE_ENV === "production"
+        ? "If the email matches an active account, a password reset code has been sent."
+        : "Password reset OTP code generated! Please check the server terminal logs or otp_debug.log."
     });
   } catch (err) {
     console.error("[Auth] Error during forgot password request:", err);
@@ -552,6 +567,8 @@ router.post("/google", authLimiter, async (req, res) => {
       losses: user.losses,
       singleplayer_highscore: user.singleplayer_highscore || 0,
       is_admin: user.is_admin || 0,
+      xp: user.xp || 0,
+      level: user.level || 1,
     });
   } catch (err) {
     console.error("[Google Auth] Error during Google login:", err);
@@ -678,18 +695,76 @@ router.post("/resend-otp", otpResetLimiter, async (req, res) => {
     // Attempt to send real email via SMTP
     await sendOtpEmail(user.email, user.username, otpCode, "registration");
 
-    console.log("\n=======================================================");
-    console.log(`✉️ RESENT REGISTRATION OTP code for user: ${user.username}`);
-    console.log(`Email: ${user.email}`);
-    console.log(`OTP Code: ${otpCode}`);
-    console.log("=======================================================\n");
+     if (process.env.NODE_ENV !== "production") {
+       console.log("\n=======================================================");
+       console.log(`✉️ RESENT REGISTRATION OTP code for user: ${user.username}`);
+       console.log(`Email: ${user.email}`);
+       console.log(`OTP Code: ${otpCode}`);
+       console.log("=======================================================\n");
+     } else {
+       console.log(`[Auth] OTP registration code resent for user: ${user.username}`);
+     }
 
     return res.json({ 
-      message: "A new OTP code has been logged to the server console or otp_debug.log."
+      message: process.env.NODE_ENV === "production"
+        ? "A new verification code has been sent to your email address."
+        : "A new OTP code has been logged to the server console or otp_debug.log."
     });
   } catch (err) {
     console.error("[Auth] Error resending OTP:", err);
     return res.status(500).json({ message: "Server error during OTP resend request." });
+  }
+});
+
+/**
+ * POST /api/auth/award-xp
+ * Awards XP to the authenticated user based on game performance.
+ * Body: { xp: number, source: "singleplayer" | "daily" | "multiplayer" }
+ * Returns: { newXP, newLevel, leveledUp }
+ */
+router.post("/award-xp", authenticateToken, async (req, res) => {
+  const { xp, source } = req.body;
+
+  if (typeof xp !== "number" || xp <= 0) {
+    return res.status(400).json({ message: "Invalid XP value." });
+  }
+
+  const validSources = ["singleplayer", "daily", "multiplayer"];
+  if (!validSources.includes(source)) {
+    return res.status(400).json({ message: "Invalid XP source." });
+  }
+
+  try {
+    const database = await db.getDB();
+    const user = await database.get(
+      "SELECT id, xp, level FROM users WHERE id = ?",
+      [req.user.id]
+    );
+
+    if (!user) {
+      return res.status(404).json({ message: "User not found." });
+    }
+
+    const currentXP = user.xp || 0;
+    const currentLevel = user.level || 1;
+    const newXP = currentXP + xp;
+    // Level threshold: 100 XP per level
+    const newLevel = Math.floor(newXP / 100) + 1;
+    const leveledUp = newLevel > currentLevel;
+
+    await database.run(
+      "UPDATE users SET xp = ?, level = ? WHERE id = ?",
+      [newXP, newLevel, req.user.id]
+    );
+
+    if (leveledUp) {
+      console.log(`[XP] User ${req.user.username} leveled up to Level ${newLevel} (${newXP} XP total)`);
+    }
+
+    return res.json({ newXP, newLevel, leveledUp, xpAwarded: xp });
+  } catch (err) {
+    console.error("[XP] Error awarding XP:", err);
+    return res.status(500).json({ message: "Server error awarding XP." });
   }
 });
 

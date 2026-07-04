@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Shield, Trophy, User, Settings, LogOut, ChevronDown, UserPlus, X } from "lucide-react";
+import { Shield, Trophy, User, Settings, LogOut, ChevronDown, UserPlus, X, Volume2, VolumeX } from "lucide-react";
 import { Routes, Route, Navigate, useNavigate, useLocation } from "react-router-dom";
 import MainMenu from "./screens/MainMenu";
 import GameArena from "./screens/GameArena";
@@ -11,6 +11,8 @@ import CareerPuzzle from "./screens/CareerPuzzle";
 import useArenaSocket from "./hooks/useArenaSocket";
 import ProfileDetail from "./components/profileDetail";
 import AnalyticsDashboard from "./components/admin/AnalyticsDashboard";
+import OnboardingModal, { shouldShowOnboarding } from "./components/OnboardingModal";
+import { isSoundEnabled, toggleSound } from "./utils/sounds";
 import { logEvent } from "./utils/analytics";
 import "./App.css";
 
@@ -108,6 +110,22 @@ export default function App() {
   const [showCookieBanner, setShowCookieBanner] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+  const [showOnboarding, setShowOnboarding] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(() => isSoundEnabled());
+
+  const handleSoundToggle = () => {
+    const next = toggleSound();
+    setSoundEnabled(next);
+  };
+
+  // Show onboarding modal for first-time visitors once auth resolves
+  useEffect(() => {
+    if (!authLoading && (user || isGuestSession)) {
+      if (shouldShowOnboarding()) {
+        setShowOnboarding(true);
+      }
+    }
+  }, [authLoading, user, isGuestSession]);
 
   useEffect(() => {
     const accepted = localStorage.getItem("crossteam_cookies_accepted");
@@ -372,6 +390,11 @@ export default function App() {
       {/* Background patterns */}
       <div className="absolute top-0 left-0 right-0 h-[500px] bg-gradient-to-b from-brand-primary/10 to-transparent pointer-events-none" />
 
+      {/* First-time Onboarding Modal */}
+      {showOnboarding && (
+        <OnboardingModal onClose={() => setShowOnboarding(false)} />
+      )}
+
       {/* Spectacular Match Champion Victory Overlay */}
       {matchWinner && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-brand-dark/90 backdrop-blur-md animate-fade-in flex items-center justify-center p-4">
@@ -573,7 +596,7 @@ export default function App() {
           </div>
           <div>
             <h1 className="font-extrabold text-sm sm:text-xl tracking-wider uppercase text-brand-light flex items-center gap-1">
-              CrossTeam <span className="text-brand-secondary">Clash</span>
+              Pitch<span className="text-brand-secondary">Connect</span>
             </h1>
             <p className="text-[10px] text-brand-textMuted uppercase font-bold tracking-widest mt-0.5 sm:block hidden">
               Football Grid Arena
@@ -607,6 +630,18 @@ export default function App() {
             </button>
           )}
 
+          {/* Sound Toggle */}
+          {screen !== "AUTH" && (
+            <button
+              onClick={handleSoundToggle}
+              className="p-2 rounded-xl border border-brand-border/40 bg-brand-dark/40 text-brand-textMuted hover:text-brand-light hover:border-brand-primary/40 transition-all cursor-pointer"
+              title={soundEnabled ? "Mute sounds" : "Enable sounds"}
+              id="sound-toggle-btn"
+            >
+              {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+            </button>
+          )}
+
           {screen !== "AUTH" && selfName && (
             <>
               <div className="h-5 w-px bg-brand-border/40 sm:block hidden" />
@@ -622,7 +657,14 @@ export default function App() {
                       {selfName}
                     </span>
                     <span className="text-[9px] text-brand-textMuted leading-none font-bold uppercase tracking-widest">
-                      {isGuestSession ? "Guest" : user?.league || "Bronze V"}
+                      {isGuestSession ? "Guest" : (
+                        <>
+                          {user?.league || "Bronze V"}
+                          {user?.level ? (
+                            <span className="ml-1.5 text-amber-400">· Lv.{user.level}</span>
+                          ) : null}
+                        </>
+                      )}
                     </span>
                   </div>
                   <ChevronDown className="w-3.5 h-3.5 text-brand-textMuted group-hover:text-brand-light transition-all duration-300 group-hover:rotate-180" />
@@ -706,6 +748,7 @@ export default function App() {
           <CareerPuzzle
             user={user}
             isGuestSession={isGuestSession}
+            setUser={setUser}
             onBack={() => setScreen("MENU")}
           />
         } />
@@ -761,7 +804,7 @@ export default function App() {
       <footer className="border-t border-brand-border/30 bg-brand-dark/20 text-center py-6 text-xs text-brand-textMuted mt-auto relative z-30">
         <div className="max-w-5xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-4">
           <p>
-            © 2026 CrossTeam Clash. Rebuilt to Premium Beta with React + SQLite.
+            © 2026 CrossTeam Clash. Rebuilt to Premium Beta with React + PostgreSQL (Supabase).
           </p>
           <div className="flex gap-4 sm:gap-6 font-bold uppercase tracking-wider text-[10px]">
             <button

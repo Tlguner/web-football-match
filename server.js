@@ -1,66 +1,75 @@
-const fs = require('fs');
-const path = require('path');
+const fs = require("fs");
+const path = require("path");
 
 // Safe, lightweight, zero-dependency .env parser for development environments
 try {
-  const envPath = path.join(__dirname, '.env');
+  const envPath = path.join(__dirname, ".env");
   if (fs.existsSync(envPath)) {
-    const envConfig = fs.readFileSync(envPath, 'utf8');
-    envConfig.split('\n').forEach(line => {
-      const parts = line.split('=');
+    const envConfig = fs.readFileSync(envPath, "utf8");
+    envConfig.split("\n").forEach((line) => {
+      const parts = line.split("=");
       if (parts.length >= 2) {
         const key = parts[0].trim();
-        const value = parts.slice(1).join('=').trim().replace(/^['"]|['"]$/g, '');
+        const value = parts
+          .slice(1)
+          .join("=")
+          .trim()
+          .replace(/^['"]|['"]$/g, "");
         if (key && !process.env[key]) {
           process.env[key] = value;
         }
       }
     });
-    console.log("[Config] Loaded environment variables from .env successfully.");
+    console.log(
+      "[Config] Loaded environment variables from .env successfully.",
+    );
   }
 } catch (err) {
   console.warn("[Config] Failed to load .env file:", err.message);
 }
 
-const express = require('express');
-const http = require('http');
-const { Server } = require('socket.io');
-const cookieParser = require('cookie-parser');
-const jwt = require('jsonwebtoken');
-const rateLimit = require('express-rate-limit');
-const db = require('./db/db');
-const authRoutes = require('./db/authRoutes');
-const gameRoutes = require('./db/gameRoutes');
-const analyticsRoutes = require('./db/analyticsRoutes');
-const { JWT_SECRET } = require('./db/authMiddleware');
+const express = require("express");
+const http = require("http");
+const { Server } = require("socket.io");
+const cookieParser = require("cookie-parser");
+const jwt = require("jsonwebtoken");
+const rateLimit = require("express-rate-limit");
+const db = require("./db/db");
+const authRoutes = require("./db/authRoutes");
+const gameRoutes = require("./db/gameRoutes");
+const analyticsRoutes = require("./db/analyticsRoutes");
+const { JWT_SECRET } = require("./db/authMiddleware");
 
 const app = express();
-app.disable('x-powered-by');
+app.disable("x-powered-by");
 
 // Security Headers Middleware to resolve ZAP scan alerts
 app.use((req, res, next) => {
   // Prevent clickjacking
-  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-  
+  res.setHeader("X-Frame-Options", "SAMEORIGIN");
+
   // Prevent MIME-sniffing
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  
+  res.setHeader("X-Content-Type-Options", "nosniff");
+
   // Strict Transport Security (HSTS)
-  res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-  
+  res.setHeader(
+    "Strict-Transport-Security",
+    "max-age=31536000; includeSubDomains",
+  );
+
   // Content Security Policy (CSP) with fallback support
   res.setHeader(
-    'Content-Security-Policy',
+    "Content-Security-Policy",
     "default-src 'self'; " +
-    "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://accounts.google.com/gsi/client; " +
-    "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style https://fonts.googleapis.com; " +
-    "img-src 'self' data: https://*.googleusercontent.com https://lh3.googleusercontent.com https://accounts.google.com; " +
-    "frame-src 'self' https://accounts.google.com; " +
-    "connect-src 'self' ws: wss: http: https:; " +
-    "object-src 'none'; " +
-    "base-uri 'self';"
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://accounts.google.com/gsi/client; " +
+      "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style https://fonts.googleapis.com; " +
+      "img-src 'self' data: https://*.googleusercontent.com https://lh3.googleusercontent.com https://accounts.google.com; " +
+      "frame-src 'self' https://accounts.google.com; " +
+      "connect-src 'self' ws: wss: http: https:; " +
+      "object-src 'none'; " +
+      "base-uri 'self';",
   );
-  
+
   next();
 });
 
@@ -75,43 +84,45 @@ const io = new Server(server, {
       if (!origin) {
         return callback(null, true);
       }
-      
+
       const allowedOrigins = [
-        'http://localhost',
-        'http://127.0.0.1',
-        'http://192.168'
+        "http://localhost",
+        "http://127.0.0.1",
+        "http://192.168",
       ];
-      
-      const isAllowed = allowedOrigins.some(o => origin.startsWith(o));
+
+      const isAllowed = allowedOrigins.some((o) => origin.startsWith(o));
       if (isAllowed) {
         callback(null, true);
       } else {
-        callback(new Error('Not allowed by CORS'));
+        callback(new Error("Not allowed by CORS"));
       }
     },
     methods: ["GET", "POST"],
-    credentials: true
+    credentials: true,
   },
-  transports: ["websocket"]
+  transports: ["websocket"],
 });
 
-app.set('io', io);
+app.set("io", io);
 
 // Rate limiters to protect routes against Brute Force & Denial of Service attacks
 const authLimiter = rateLimit({
   windowMs: 1 * 60 * 1000, // 1 minute
-  max: 5,                  // Limit each IP to 5 requests per minute
-  message: { error: "Too many authentication attempts. Please try again after 1 minute." },
+  max: 5, // Limit each IP to 5 requests per minute
+  message: {
+    error: "Too many authentication attempts. Please try again after 1 minute.",
+  },
   standardHeaders: true,
-  legacyHeaders: false
+  legacyHeaders: false,
 });
 
 const gameplayLimiter = rateLimit({
   windowMs: 1 * 60 * 1000, // 1 minute
-  max: 30,                 // Limit each IP to 30 requests per minute
+  max: 30, // Limit each IP to 30 requests per minute
   message: { error: "Too many requests. Please slow down gameplay queries." },
   standardHeaders: true,
-  legacyHeaders: false
+  legacyHeaders: false,
 });
 
 // Parsers for JSON requests and secure cookies
@@ -119,7 +130,7 @@ app.use(express.json());
 app.use(cookieParser());
 
 // Expose lightweight Health Check endpoint for automated recovery (PaaS polling)
-app.get('/api/health', async (req, res) => {
+app.get("/api/health", async (req, res) => {
   try {
     const database = await db.getDB();
     // Run quick lightweight query to check SQLite integrity
@@ -131,45 +142,56 @@ app.get('/api/health', async (req, res) => {
   }
 });
 
-// Mount authentication API (with Auth limiters on login/register routes)
-app.use('/api/auth/login', authLimiter);
-app.use('/api/auth/register', authLimiter);
-app.use('/api/auth', authRoutes);
+// Mount authentication API (with Auth limiters on login/register/xp routes)
+app.use("/api/auth/login", authLimiter);
+app.use("/api/auth/register", authLimiter);
+app.use("/api/auth/award-xp", gameplayLimiter); // Apply rate limiter to prevent XP farming spam
+app.use("/api/auth", authRoutes);
 
-// Mount gameplay API (with gameplay rate limiting on trivia question queries)
-app.use('/api/game/singleplayer/question', gameplayLimiter);
-app.use('/api/game', gameRoutes);
+// Mount gameplay API (apply rate limit globally to protect all question/highscore endpoints)
+app.use("/api/game", gameplayLimiter);
+app.use("/api/game", gameRoutes);
 
-// Mount analytics API
-app.use('/api/analytics', analyticsRoutes);
+// Telemetry rate limiter to protect logging endpoint from DB bloat/disk exhaustion attacks
+const telemetryLimiter = rateLimit({
+  windowMs: 1 * 60 * 1000, // 1 minute
+  max: 60, // Limit each IP to 60 requests per minute
+  message: { error: "Too many telemetry requests. Please slow down." },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// Mount analytics API with telemetry limiter
+app.use("/api/analytics", telemetryLimiter);
+app.use("/api/analytics", analyticsRoutes);
 
 // Serve static assets from 'public' directory
-app.use(express.static('public'));
+app.use(express.static("public"));
 
 // Matchmaking and Room game states
 let playerCounter = 1;
-const players = {};          // socketId -> playerName
-let matchmakingQueue = [];   // list of socketIds searching for a match
-let rankedQueue = [];        // list of { socketId, joinedAt, mmr } searching for a ranked match
-const rooms = {};            // roomId -> roomState
+const players = {}; // socketId -> playerName
+let matchmakingQueue = []; // list of socketIds searching for a match
+let rankedQueue = []; // list of { socketId, joinedAt, mmr } searching for a ranked match
+const rooms = {}; // roomId -> roomState
 
 // Helper: League Ranks by MMR Rating thresholds
 function getLeagueByMMR(mmr) {
-  if (mmr < 1000) return 'Bronze V';
-  if (mmr < 1100) return 'Bronze IV';
-  if (mmr < 1200) return 'Bronze III';
-  if (mmr < 1300) return 'Bronze II';
-  if (mmr < 1400) return 'Bronze I';
-  if (mmr < 1500) return 'Silver V';
-  if (mmr < 1600) return 'Silver IV';
-  if (mmr < 1700) return 'Silver III';
-  if (mmr < 1800) return 'Silver II';
-  if (mmr < 1900) return 'Silver I';
-  if (mmr < 2000) return 'Gold V';
-  if (mmr < 2100) return 'Gold IV';
-  if (mmr < 2200) return 'Gold III';
-  if (mmr < 2300) return 'Gold II';
-  return 'Gold I';
+  if (mmr < 1000) return "Bronze V";
+  if (mmr < 1100) return "Bronze IV";
+  if (mmr < 1200) return "Bronze III";
+  if (mmr < 1300) return "Bronze II";
+  if (mmr < 1400) return "Bronze I";
+  if (mmr < 1500) return "Silver V";
+  if (mmr < 1600) return "Silver IV";
+  if (mmr < 1700) return "Silver III";
+  if (mmr < 1800) return "Silver II";
+  if (mmr < 1900) return "Silver I";
+  if (mmr < 2000) return "Gold V";
+  if (mmr < 2100) return "Gold IV";
+  if (mmr < 2200) return "Gold III";
+  if (mmr < 2300) return "Gold II";
+  return "Gold I";
 }
 
 // Socket.io Middleware to authenticate connection handshake cookies
@@ -177,19 +199,22 @@ io.use((socket, next) => {
   const cookieHeader = socket.request.headers.cookie;
   let token = null;
 
-  const authNickname = (socket.handshake.auth && socket.handshake.auth.nickname) || 
-                       (socket.handshake.query && socket.handshake.query.nickname);
+  const authNickname =
+    (socket.handshake.auth && socket.handshake.auth.nickname) ||
+    (socket.handshake.query && socket.handshake.query.nickname);
   const getGuestName = () => {
-    return authNickname && authNickname.trim() ? authNickname.trim().substring(0, 16) : `Guest ${playerCounter++}`;
+    return authNickname && authNickname.trim()
+      ? authNickname.trim().substring(0, 16)
+      : `Guest ${playerCounter++}`;
   };
 
   if (cookieHeader) {
     const parsedCookie = cookieHeader
-      .split(';')
-      .map(c => c.trim())
-      .find(c => c.startsWith('token='));
+      .split(";")
+      .map((c) => c.trim())
+      .find((c) => c.startsWith("token="));
     if (parsedCookie) {
-      token = parsedCookie.split('=')[1];
+      token = parsedCookie.split("=")[1];
     }
   }
 
@@ -201,7 +226,7 @@ io.use((socket, next) => {
         socket.username = getGuestName();
         socket.isGuest = true;
         socket.mmr = 1000;
-        socket.league = 'Bronze V';
+        socket.league = "Bronze V";
         socket.wins = 0;
         socket.losses = 0;
       } else {
@@ -217,7 +242,7 @@ io.use((socket, next) => {
     socket.username = getGuestName();
     socket.isGuest = true;
     socket.mmr = 1000;
-    socket.league = 'Bronze V';
+    socket.league = "Bronze V";
     socket.wins = 0;
     socket.losses = 0;
     next();
@@ -227,16 +252,28 @@ io.use((socket, next) => {
 // Initialize Database connection on start
 db.getDB()
   .then(() => console.log("Database initialized successfully."))
-  .catch(err => console.error("Failed to initialize database:", err));
+  .catch((err) => console.error("Failed to initialize database:", err));
 
 // Helper for logging analytics events directly on the server
-async function logServerEvent(sessionId, userId, username, eventType, eventData) {
+async function logServerEvent(
+  sessionId,
+  userId,
+  username,
+  eventType,
+  eventData,
+) {
   try {
     const database = await db.getDB();
     await database.run(
       `INSERT INTO analytics_events (session_id, user_id, username, event_type, event_data)
        VALUES (?, ?, ?, ?, ?)`,
-      [sessionId || 'socket_session', userId || null, username || null, eventType, eventData ? JSON.stringify(eventData) : null]
+      [
+        sessionId || "socket_session",
+        userId || null,
+        username || null,
+        eventType,
+        eventData ? JSON.stringify(eventData) : null,
+      ],
     );
   } catch (err) {
     console.error("Failed to log server analytics event:", err);
@@ -249,10 +286,9 @@ setInterval(() => {
 }, 3000);
 
 function matchRankedPlayers() {
-  if (rankedQueue.length < 2) return;
-
   const matchedIndices = new Set();
   const now = Date.now();
+  const playersToBot = [];
 
   for (let i = 0; i < rankedQueue.length; i++) {
     if (matchedIndices.has(i)) continue;
@@ -265,6 +301,14 @@ function matchRankedPlayers() {
 
     // Calculate search duration in seconds
     const searchDuration = (now - p1.joinedAt) / 1000;
+
+    // Check if search duration exceeded 45 seconds
+    if (searchDuration >= 45) {
+      playersToBot.push(p1.socketId);
+      matchedIndices.add(i);
+      continue;
+    }
+
     // Base tolerance is 100 MMR, expands by 20 MMR for every second in queue
     const p1Window = 100 + Math.floor(searchDuration * 20);
 
@@ -308,6 +352,14 @@ function matchRankedPlayers() {
     const socket = io.sockets.sockets.get(p.socketId);
     return !matchedIndices.has(index) && socket;
   });
+
+  // Start Bot matches for timed-out ranked searches
+  playersToBot.forEach((socketId) => {
+    const socket = io.sockets.sockets.get(socketId);
+    if (socket) {
+      startBotMatch(socket, "ranked");
+    }
+  });
 }
 
 function createRankedRoom(p1Id, p2Id) {
@@ -316,7 +368,7 @@ function createRankedRoom(p1Id, p2Id) {
 
   if (socket1 && socket2) {
     const roomId = `room_ranked_${Math.random().toString(36).substring(2, 9)}`;
-    
+
     socket1.join(roomId);
     socket2.join(roomId);
 
@@ -330,18 +382,18 @@ function createRankedRoom(p1Id, p2Id) {
       isRanked: true, // Mark room as official Ranked match
       players: {
         [p1Id]: players[p1Id],
-        [p2Id]: players[p2Id]
+        [p2Id]: players[p2Id],
       },
       scores: {
         [p1Id]: 0,
-        [p2Id]: 0
+        [p2Id]: 0,
       },
       currentRound: {
         active: false,
         team1: null,
         team2: null,
         validPlayers: [],
-        allValidAnswers: []
+        allValidAnswers: [],
       },
       pendingTeams: [],
       skipVotes: new Set(),
@@ -350,35 +402,49 @@ function createRankedRoom(p1Id, p2Id) {
       timerInterval: null,
       lobbyTimerSeconds: 30,
       lobbyTimerInterval: null,
-      consecutiveAfkRounds: 0
+      consecutiveAfkRounds: 0,
     };
 
     const room = rooms[roomId];
-    console.log(`[Ranked] Match formed! ${room.players[p1Id]} (${socket1.mmr || 1000} MMR) vs ${room.players[p2Id]} (${socket2.mmr || 1000} MMR) in ${roomId}`);
+    console.log(
+      `[Ranked] Match formed! ${room.players[p1Id]} (${socket1.mmr || 1000} MMR) vs ${room.players[p2Id]} (${socket2.mmr || 1000} MMR) in ${roomId}`,
+    );
 
-    logServerEvent(socket1.sessionId, socket1.userId, socket1.username, 'MULTIPLAYER_MATCH', { match_type: 'ranked', role: 'player1', room_id: roomId });
-    logServerEvent(socket2.sessionId, socket2.userId, socket2.username, 'MULTIPLAYER_MATCH', { match_type: 'ranked', role: 'player2', room_id: roomId });
+    logServerEvent(
+      socket1.sessionId,
+      socket1.userId,
+      socket1.username,
+      "MULTIPLAYER_MATCH",
+      { match_type: "ranked", role: "player1", room_id: roomId },
+    );
+    logServerEvent(
+      socket2.sessionId,
+      socket2.userId,
+      socket2.username,
+      "MULTIPLAYER_MATCH",
+      { match_type: "ranked", role: "player2", room_id: roomId },
+    );
 
     // Emit matchFound to both clients
-    io.to(roomId).emit('matchFound', { roomId });
+    io.to(roomId).emit("matchFound", { roomId });
 
     // Sync initial room scoreboard & logs
     broadcastRoomPlayers(room);
-    io.to(roomId).emit('chatMessage', { 
-      sender: 'System', 
-      message: `🏆 Ranked Match Started! Arena: ${room.players[p1Id]} (${socket1.mmr || 1000} MMR) vs ${room.players[p2Id]} (${socket2.mmr || 1000} MMR). Select your teams to start!`, 
-      isSystem: true 
+    io.to(roomId).emit("chatMessage", {
+      sender: "System",
+      message: `🏆 Ranked Match Started! Arena: ${room.players[p1Id]} (${socket1.mmr || 1000} MMR) vs ${room.players[p2Id]} (${socket2.mmr || 1000} MMR). Select your teams to start!`,
+      isSystem: true,
     });
     startLobbyTimer(room);
   }
 }
 
-
-io.on('connection', async (socket) => {
+io.on("connection", async (socket) => {
   // Capture sessionId passed from client
-  socket.sessionId = (socket.handshake.auth && socket.handshake.auth.sessionId) || 
-                     (socket.handshake.query && socket.handshake.query.sessionId) || 
-                     'socket_' + socket.id;
+  socket.sessionId =
+    (socket.handshake.auth && socket.handshake.auth.sessionId) ||
+    (socket.handshake.query && socket.handshake.query.sessionId) ||
+    "socket_" + socket.id;
 
   // Rate limiting for socket actions (Security measure: Max 10 actions per second)
   socket.actionCount = 0;
@@ -392,8 +458,10 @@ io.on('connection', async (socket) => {
     }
     socket.actionCount++;
     if (socket.actionCount > 10) {
-      console.warn(`[Socket Security] Disconnecting socket ${socket.id} (${socket.username || 'Guest'}) for exceeding 10 game actions per second.`);
-      socket.emit('error', 'Rate limit exceeded. Connection terminated.');
+      console.warn(
+        `[Socket Security] Disconnecting socket ${socket.id} (${socket.username || "Guest"}) for exceeding 10 game actions per second.`,
+      );
+      socket.emit("error", "Rate limit exceeded. Connection terminated.");
       socket.disconnect(true);
       return;
     }
@@ -407,7 +475,10 @@ io.on('connection', async (socket) => {
   if (!socket.isGuest) {
     try {
       const database = await db.getDB();
-      const user = await database.get("SELECT mmr, league, wins, losses FROM users WHERE id = ?", [socket.userId]);
+      const user = await database.get(
+        "SELECT mmr, league, wins, losses FROM users WHERE id = ?",
+        [socket.userId],
+      );
       if (user) {
         socket.mmr = user.mmr;
         socket.league = user.league;
@@ -422,12 +493,12 @@ io.on('connection', async (socket) => {
   console.log(`${players[socket.id]} connected:`, socket.id);
 
   // Send player identity and active server status
-  socket.emit('playerIdentity', { 
-    name: players[socket.id], 
+  socket.emit("playerIdentity", {
+    name: players[socket.id],
     socketId: socket.id,
     isGuest: socket.isGuest,
     mmr: socket.mmr || 1000,
-    league: socket.league || 'Bronze V'
+    league: socket.league || "Bronze V",
   });
 
   // Broadcast global player count update to all menu clients
@@ -437,14 +508,17 @@ io.on('connection', async (socket) => {
   try {
     const allPlayers = await db.getAllPlayerNames();
     const allTeams = await db.getAllTeamNames();
-    socket.emit('allPlayers', allPlayers);
-    socket.emit('allTeams', allTeams);
+    socket.emit("allPlayers", allPlayers);
+    socket.emit("allTeams", allTeams);
   } catch (err) {
-    console.error("Error loading autocomplete database on player connect:", err);
+    console.error(
+      "Error loading autocomplete database on player connect:",
+      err,
+    );
   }
 
   // Handle player name update request (only allowed for Guests)
-  socket.on('setPlayerName', (name) => {
+  socket.on("setPlayerName", (name) => {
     if (!socket.isGuest) return; // Prevent registered users from changing names arbitrarily
 
     const trimmed = name.trim();
@@ -453,21 +527,25 @@ io.on('connection', async (socket) => {
       players[socket.id] = trimmed;
       socket.username = trimmed; // Update temporary username
       console.log(`Player changed name: ${oldName} -> ${trimmed}`);
-      
+
       // Notify the player's client of their new identity
-      socket.emit('playerIdentity', { 
-        name: trimmed, 
+      socket.emit("playerIdentity", {
+        name: trimmed,
         socketId: socket.id,
         isGuest: true,
         mmr: 1000,
-        league: 'Bronze V'
+        league: "Bronze V",
       });
-      
+
       // If in a room, notify the room
       if (socket.activeRoom && rooms[socket.activeRoom]) {
         const room = rooms[socket.activeRoom];
         room.players[socket.id] = trimmed;
-        io.to(room.id).emit('chatMessage', { sender: 'System', message: `${oldName} changed name to ${trimmed}`, isSystem: true });
+        io.to(room.id).emit("chatMessage", {
+          sender: "System",
+          message: `${oldName} changed name to ${trimmed}`,
+          isSystem: true,
+        });
         broadcastRoomPlayers(room);
       } else {
         broadcastGlobalPlayers();
@@ -476,8 +554,8 @@ io.on('connection', async (socket) => {
   });
 
   // --- Matchmaking Queue Sockets ---
-  
-  socket.on('joinQuickMatch', () => {
+
+  socket.on("joinQuickMatch", () => {
     // Avoid double queueing
     if (matchmakingQueue.includes(socket.id) || socket.activeRoom) return;
 
@@ -493,8 +571,17 @@ io.on('connection', async (socket) => {
       const socket2 = io.sockets.sockets.get(p2Id);
 
       if (socket1 && socket2) {
+        if (socket1.matchmakingTimeout) {
+          clearTimeout(socket1.matchmakingTimeout);
+          socket1.matchmakingTimeout = null;
+        }
+        if (socket2.matchmakingTimeout) {
+          clearTimeout(socket2.matchmakingTimeout);
+          socket2.matchmakingTimeout = null;
+        }
+
         const roomId = `room_${Math.random().toString(36).substring(2, 9)}`;
-        
+
         socket1.join(roomId);
         socket2.join(roomId);
 
@@ -507,18 +594,18 @@ io.on('connection', async (socket) => {
           player2Id: p2Id,
           players: {
             [p1Id]: players[p1Id],
-            [p2Id]: players[p2Id]
+            [p2Id]: players[p2Id],
           },
           scores: {
             [p1Id]: 0,
-            [p2Id]: 0
+            [p2Id]: 0,
           },
           currentRound: {
             active: false,
             team1: null,
             team2: null,
             validPlayers: [],
-            allValidAnswers: []
+            allValidAnswers: [],
           },
           pendingTeams: [],
           skipVotes: new Set(),
@@ -527,128 +614,193 @@ io.on('connection', async (socket) => {
           timerInterval: null,
           lobbyTimerSeconds: 30,
           lobbyTimerInterval: null,
-          consecutiveAfkRounds: 0
+          consecutiveAfkRounds: 0,
         };
 
         const room = rooms[roomId];
-        console.log(`Arena formed: ${room.players[p1Id]} vs ${room.players[p2Id]} in ${roomId}`);
+        console.log(
+          `Arena formed: ${room.players[p1Id]} vs ${room.players[p2Id]} in ${roomId}`,
+        );
 
-        logServerEvent(socket1.sessionId, socket1.userId, socket1.username, 'MULTIPLAYER_MATCH', { match_type: 'casual', role: 'player1', room_id: roomId });
-        logServerEvent(socket2.sessionId, socket2.userId, socket2.username, 'MULTIPLAYER_MATCH', { match_type: 'casual', role: 'player2', room_id: roomId });
+        logServerEvent(
+          socket1.sessionId,
+          socket1.userId,
+          socket1.username,
+          "MULTIPLAYER_MATCH",
+          { match_type: "casual", role: "player1", room_id: roomId },
+        );
+        logServerEvent(
+          socket2.sessionId,
+          socket2.userId,
+          socket2.username,
+          "MULTIPLAYER_MATCH",
+          { match_type: "casual", role: "player2", room_id: roomId },
+        );
 
         // Emit matchFound to both clients
-        io.to(roomId).emit('matchFound', { roomId });
+        io.to(roomId).emit("matchFound", { roomId });
 
         // Sync initial room scoreboard & logs
         broadcastRoomPlayers(room);
-        io.to(roomId).emit('chatMessage', { sender: 'System', message: `🤝 Match Found! Arena formed: ${room.players[p1Id]} vs ${room.players[p2Id]}. Select your teams to start!`, isSystem: true });
+        io.to(roomId).emit("chatMessage", {
+          sender: "System",
+          message: `🤝 Match Found! Arena formed: ${room.players[p1Id]} vs ${room.players[p2Id]}. Select your teams to start!`,
+          isSystem: true,
+        });
         startLobbyTimer(room);
       } else {
         // Re-queue active socket if other socket was stale
         if (socket1) matchmakingQueue.push(p1Id);
         if (socket2) matchmakingQueue.push(p2Id);
       }
+    } else {
+      // No match yet — set a timeout to pair with a Bot after 30 seconds of queueing
+      if (socket.matchmakingTimeout) clearTimeout(socket.matchmakingTimeout);
+      socket.matchmakingTimeout = setTimeout(() => {
+        // Double check they are still in matchmakingQueue
+        if (matchmakingQueue.includes(socket.id)) {
+          matchmakingQueue = matchmakingQueue.filter((id) => id !== socket.id);
+          startBotMatch(socket, "casual");
+        }
+      }, 30000);
     }
   });
 
-  socket.on('leaveQueue', () => {
-    matchmakingQueue = matchmakingQueue.filter(id => id !== socket.id);
+  socket.on("leaveQueue", () => {
+    if (socket.matchmakingTimeout) {
+      clearTimeout(socket.matchmakingTimeout);
+      socket.matchmakingTimeout = null;
+    }
+    matchmakingQueue = matchmakingQueue.filter((id) => id !== socket.id);
     console.log(`Queue: ${players[socket.id]} left the queue.`);
   });
 
   // --- Ranked Matchmaking Sockets ---
-  socket.on('joinRankedMatch', () => {
+  socket.on("joinRankedMatch", () => {
     // 1. Strict Guest validation
     if (socket.isGuest) {
-      socket.emit('matchmakingError', 'Guest accounts cannot join ranked matches. Please register!');
+      socket.emit(
+        "matchmakingError",
+        "Guest accounts cannot join ranked matches. Please register!",
+      );
       return;
     }
 
     // Avoid double queueing
-    const alreadyQueued = rankedQueue.some(p => p.socketId === socket.id);
+    const alreadyQueued = rankedQueue.some((p) => p.socketId === socket.id);
     if (alreadyQueued || socket.activeRoom) return;
 
     rankedQueue.push({
       socketId: socket.id,
       joinedAt: Date.now(),
-      mmr: socket.mmr || 1000
+      mmr: socket.mmr || 1000,
     });
-    console.log(`[Ranked] Queue: ${players[socket.id]} (${socket.mmr || 1000} MMR) joined ranked matchmaking.`);
-    socket.emit('rankedMatchmakingStarted');
+    console.log(
+      `[Ranked] Queue: ${players[socket.id]} (${socket.mmr || 1000} MMR) joined ranked matchmaking.`,
+    );
+    socket.emit("rankedMatchmakingStarted");
   });
 
-  socket.on('leaveRankedQueue', () => {
-    rankedQueue = rankedQueue.filter(p => p.socketId !== socket.id);
+  socket.on("leaveRankedQueue", () => {
+    rankedQueue = rankedQueue.filter((p) => p.socketId !== socket.id);
     console.log(`[Ranked] Queue: ${players[socket.id]} left the ranked queue.`);
-    socket.emit('rankedMatchmakingCancelled');
+    socket.emit("rankedMatchmakingCancelled");
   });
 
   // --- Custom Lobby Sockets ---
-  socket.on('createCustomRoom', ({ gameMode, regionFilter, difficulty, startingHP, targetScore, timeLimit }) => {
-    if (socket.activeRoom) return;
+  socket.on(
+    "createCustomRoom",
+    ({
+      gameMode,
+      regionFilter,
+      difficulty,
+      startingHP,
+      targetScore,
+      timeLimit,
+    }) => {
+      if (socket.activeRoom) return;
 
-    const roomCode = Math.random().toString(36).substring(2, 7).toUpperCase();
-    const roomId = `room_custom_${roomCode}`;
+      const roomCode = Math.random().toString(36).substring(2, 7).toUpperCase();
+      const roomId = `room_custom_${roomCode}`;
 
-    socket.join(roomId);
-    socket.activeRoom = roomId;
+      socket.join(roomId);
+      socket.activeRoom = roomId;
 
-    const parsedStartingHP = startingHP !== undefined ? parseInt(startingHP, 10) : 5000;
-    const parsedTargetScore = targetScore !== undefined ? parseInt(targetScore, 10) : 3;
-    const parsedTimeLimit = timeLimit !== undefined ? parseInt(timeLimit, 10) : 30;
+      const parsedStartingHP =
+        startingHP !== undefined ? parseInt(startingHP, 10) : 5000;
+      const parsedTargetScore =
+        targetScore !== undefined ? parseInt(targetScore, 10) : 3;
+      const parsedTimeLimit =
+        timeLimit !== undefined ? parseInt(timeLimit, 10) : 30;
 
-    rooms[roomId] = {
-      id: roomId,
-      roomCode: roomCode,
-      player1Id: socket.id,
-      player2Id: null,
-      isCustom: true,
-      gameMode: gameMode || 'classic',
-      regionFilter: regionFilter || 'all',
-      difficulty: difficulty || 'all',
-      startingHP: parsedStartingHP,
-      targetScore: parsedTargetScore,
-      timeLimit: parsedTimeLimit,
-      players: {
-        [socket.id]: players[socket.id]
-      },
-      scores: {
-        [socket.id]: gameMode === 'survival' ? parsedStartingHP : 0
-      },
-      currentRound: {
-        active: false,
-        team1: null,
-        team2: null,
-        validPlayers: [],
-        allValidAnswers: []
-      },
-      pendingTeams: [],
-      skipVotes: new Set(),
-      rematchVotes: new Set(),
-      timerSeconds: parsedTimeLimit,
-      timerInterval: null,
-      lobbyTimerSeconds: 30,
-      lobbyTimerInterval: null,
-      consecutiveAfkRounds: 0
-    };
+      rooms[roomId] = {
+        id: roomId,
+        roomCode: roomCode,
+        player1Id: socket.id,
+        player2Id: null,
+        isCustom: true,
+        gameMode: gameMode || "classic",
+        regionFilter: regionFilter || "all",
+        difficulty: difficulty || "all",
+        startingHP: parsedStartingHP,
+        targetScore: parsedTargetScore,
+        timeLimit: parsedTimeLimit,
+        players: {
+          [socket.id]: players[socket.id],
+        },
+        scores: {
+          [socket.id]: gameMode === "survival" ? parsedStartingHP : 0,
+        },
+        currentRound: {
+          active: false,
+          team1: null,
+          team2: null,
+          validPlayers: [],
+          allValidAnswers: [],
+        },
+        pendingTeams: [],
+        skipVotes: new Set(),
+        rematchVotes: new Set(),
+        timerSeconds: parsedTimeLimit,
+        timerInterval: null,
+        lobbyTimerSeconds: 30,
+        lobbyTimerInterval: null,
+        consecutiveAfkRounds: 0,
+      };
 
-    console.log(`[Custom] Room ${roomId} created by ${players[socket.id]} with rules: Mode=${gameMode}, Region=${regionFilter}, Difficulty=${difficulty}, StartingHP=${parsedStartingHP}, TargetScore=${parsedTargetScore}, TimeLimit=${parsedTimeLimit}`);
-    socket.emit('customRoomCreated', { roomCode, gameMode, regionFilter, difficulty, startingHP: parsedStartingHP, targetScore: parsedTargetScore, timeLimit: parsedTimeLimit });
-  });
+      console.log(
+        `[Custom] Room ${roomId} created by ${players[socket.id]} with rules: Mode=${gameMode}, Region=${regionFilter}, Difficulty=${difficulty}, StartingHP=${parsedStartingHP}, TargetScore=${parsedTargetScore}, TimeLimit=${parsedTimeLimit}`,
+      );
+      socket.emit("customRoomCreated", {
+        roomCode,
+        gameMode,
+        regionFilter,
+        difficulty,
+        startingHP: parsedStartingHP,
+        targetScore: parsedTargetScore,
+        timeLimit: parsedTimeLimit,
+      });
+    },
+  );
 
-  socket.on('joinCustomRoom', ({ roomCode }) => {
+  socket.on("joinCustomRoom", ({ roomCode }) => {
     if (socket.activeRoom) return;
 
     const code = roomCode.trim().toUpperCase();
-    const customRoom = Object.values(rooms).find(r => r.isCustom && r.roomCode === code);
+    const customRoom = Object.values(rooms).find(
+      (r) => r.isCustom && r.roomCode === code,
+    );
 
     if (!customRoom) {
-      socket.emit('matchmakingError', '⚠️ Invalid room code. Please check again!');
+      socket.emit(
+        "matchmakingError",
+        "⚠️ Invalid room code. Please check again!",
+      );
       return;
     }
 
     if (customRoom.player2Id) {
-      socket.emit('matchmakingError', '⚠️ This room is already full!');
+      socket.emit("matchmakingError", "⚠️ This room is already full!");
       return;
     }
 
@@ -660,18 +812,33 @@ io.on('connection', async (socket) => {
 
     customRoom.player2Id = p2Id;
     customRoom.players[p2Id] = players[p2Id];
-    customRoom.scores[p2Id] = customRoom.gameMode === 'survival' ? (customRoom.startingHP || 5000) : 0;
+    customRoom.scores[p2Id] =
+      customRoom.gameMode === "survival" ? customRoom.startingHP || 5000 : 0;
 
-    console.log(`[Custom] Player ${players[p2Id]} joined custom room ${customRoom.id}`);
+    console.log(
+      `[Custom] Player ${players[p2Id]} joined custom room ${customRoom.id}`,
+    );
 
     const socket1 = io.sockets.sockets.get(p1Id);
     if (socket1) {
-      logServerEvent(socket1.sessionId, socket1.userId, socket1.username, 'MULTIPLAYER_MATCH', { match_type: 'custom', role: 'player1', room_id: customRoom.id });
+      logServerEvent(
+        socket1.sessionId,
+        socket1.userId,
+        socket1.username,
+        "MULTIPLAYER_MATCH",
+        { match_type: "custom", role: "player1", room_id: customRoom.id },
+      );
     }
-    logServerEvent(socket.sessionId, socket.userId, socket.username, 'MULTIPLAYER_MATCH', { match_type: 'custom', role: 'player2', room_id: customRoom.id });
+    logServerEvent(
+      socket.sessionId,
+      socket.userId,
+      socket.username,
+      "MULTIPLAYER_MATCH",
+      { match_type: "custom", role: "player2", room_id: customRoom.id },
+    );
 
     // Emit matchFound to both clients
-    io.to(customRoom.id).emit('matchFound', { 
+    io.to(customRoom.id).emit("matchFound", {
       roomId: customRoom.id,
       isCustom: true,
       gameMode: customRoom.gameMode,
@@ -679,78 +846,108 @@ io.on('connection', async (socket) => {
       difficulty: customRoom.difficulty,
       startingHP: customRoom.startingHP,
       targetScore: customRoom.targetScore,
-      timeLimit: customRoom.timeLimit
+      timeLimit: customRoom.timeLimit,
     });
 
     // Sync initial room scoreboard & logs
     broadcastRoomPlayers(customRoom);
-    io.to(customRoom.id).emit('chatMessage', { 
-      sender: 'System', 
-      message: `🏆 Custom Match Started! Mode: ${customRoom.gameMode === 'survival' ? `Survival (${customRoom.startingHP || 5000} HP)` : `Classic (${customRoom.targetScore || 3} Goals)`}. Filter: ${customRoom.regionFilter === 'all' ? 'None' : customRoom.regionFilter.toUpperCase()}. Player Pool: ${customRoom.difficulty || 'all'}.`, 
-      isSystem: true 
+    io.to(customRoom.id).emit("chatMessage", {
+      sender: "System",
+      message: `🏆 Custom Match Started! Mode: ${customRoom.gameMode === "survival" ? `Survival (${customRoom.startingHP || 5000} HP)` : `Classic (${customRoom.targetScore || 3} Goals)`}. Filter: ${customRoom.regionFilter === "all" ? "None" : customRoom.regionFilter.toUpperCase()}. Player Pool: ${customRoom.difficulty || "all"}.`,
+      isSystem: true,
     });
     startLobbyTimer(customRoom);
   });
 
   // Handle active arena exit
-  socket.on('leaveRoom', () => {
+  socket.on("leaveRoom", () => {
     handleRoomExit(socket);
   });
 
   // --- Gameplay Sockets (Scoped to active Room) ---
 
   // Handle team submission
-  socket.on('submitTeam', async (team) => {
+  socket.on("submitTeam", async (team) => {
     if (!socket.activeRoom || !rooms[socket.activeRoom]) return;
     const room = rooms[socket.activeRoom];
 
     // Block team submission if match is already over and waiting for rematch decision
-    const isMatchOver = room.gameMode === 'survival'
-      ? Object.values(room.scores).some(hp => hp <= 0)
-      : Object.values(room.scores).some(s => s >= (room.targetScore || 3));
+    const isMatchOver =
+      room.gameMode === "survival"
+        ? Object.values(room.scores).some((hp) => hp <= 0)
+        : Object.values(room.scores).some((s) => s >= (room.targetScore || 3));
     if (isMatchOver) return;
 
     // Prevent locking if round is active, we have 2 teams locked, or user already locked in
-    const alreadySubmitted = room.pendingTeams.some(p => p.socketId === socket.id);
+    const alreadySubmitted = room.pendingTeams.some(
+      (p) => p.socketId === socket.id,
+    );
 
-    if (!room.currentRound.active && room.pendingTeams.length < 2 && !alreadySubmitted) {
+    if (
+      !room.currentRound.active &&
+      room.pendingTeams.length < 2 &&
+      !alreadySubmitted
+    ) {
       // Region Filter validation for Custom Rooms
       if (room.isCustom && room.regionFilter) {
-        const filters = Array.isArray(room.regionFilter) ? room.regionFilter : [room.regionFilter];
-        const hasAll = filters.includes('all') || filters.length === 0;
+        const filters = Array.isArray(room.regionFilter)
+          ? room.regionFilter
+          : [room.regionFilter];
+        const hasAll = filters.includes("all") || filters.length === 0;
 
         if (!hasAll) {
           try {
-            const teamObj = await db.getDB().then(d => d.get("SELECT league FROM teams WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) OR LOWER(TRIM(display_name)) = LOWER(TRIM(?))", [team, team]));
+            const teamObj = await db
+              .getDB()
+              .then((d) =>
+                d.get(
+                  "SELECT league FROM teams WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) OR LOWER(TRIM(display_name)) = LOWER(TRIM(?))",
+                  [team, team],
+                ),
+              );
             if (teamObj) {
               const league = teamObj.league;
               let isAllowed = false;
               const allowedLeagues = [];
-              
-              filters.forEach(f => {
-                if (f === 'europe') {
-                  allowedLeagues.push("English Premier League", "Spanish La Liga", "Italian Serie A", "German Bundesliga", "French Ligue 1", "Dutch Eredivisie", "Portuguese Primeira Liga", "Turkish Süper Lig");
-                } else if (f === 'asia') {
+
+              filters.forEach((f) => {
+                if (f === "europe") {
+                  allowedLeagues.push(
+                    "English Premier League",
+                    "Spanish La Liga",
+                    "Italian Serie A",
+                    "German Bundesliga",
+                    "French Ligue 1",
+                    "Dutch Eredivisie",
+                    "Portuguese Primeira Liga",
+                    "Turkish Süper Lig",
+                  );
+                } else if (f === "asia") {
                   allowedLeagues.push("Saudi Pro League");
-                } else if (f === 'americas') {
+                } else if (f === "americas") {
                   allowedLeagues.push("Major League Soccer (MLS)");
                 } else {
                   // Direct match for individual custom league selection
                   allowedLeagues.push(f);
                 }
               });
-              
+
               isAllowed = allowedLeagues.includes(league);
-              
+
               if (!isAllowed) {
-                const regionNames = filters.map(f => {
-                  if (f === 'europe') return 'Europe';
-                  if (f === 'asia') return 'Asia & Middle East';
-                  if (f === 'americas') return 'Americas (MLS)';
-                  return f;
-                }).join(', ');
-                
-                socket.emit('matchmakingError', `⚠️ Only teams from the selected league(s)/region(s) [${regionNames}] can be selected in this room. "${team}" is not allowed!`);
+                const regionNames = filters
+                  .map((f) => {
+                    if (f === "europe") return "Europe";
+                    if (f === "asia") return "Asia & Middle East";
+                    if (f === "americas") return "Americas (MLS)";
+                    return f;
+                  })
+                  .join(", ");
+
+                socket.emit(
+                  "matchmakingError",
+                  `⚠️ Only teams from the selected league(s)/region(s) [${regionNames}] can be selected in this room. "${team}" is not allowed!`,
+                );
                 return;
               }
             }
@@ -760,73 +957,91 @@ io.on('connection', async (socket) => {
         }
       }
 
-      room.pendingTeams.push({ team, socketId: socket.id, playerName: players[socket.id] });
-      
-      const lockedInNames = room.pendingTeams.map(p => p.playerName);
-      io.to(room.id).emit('pendingTeamsUpdated', lockedInNames);
-      io.to(room.id).emit('chatMessage', { sender: 'System', message: `${players[socket.id]} locked in a team!`, isSystem: true });
+      room.pendingTeams.push({
+        team,
+        socketId: socket.id,
+        playerName: players[socket.id],
+      });
+
+      const lockedInNames = room.pendingTeams.map((p) => p.playerName);
+      io.to(room.id).emit("pendingTeamsUpdated", lockedInNames);
+      io.to(room.id).emit("chatMessage", {
+        sender: "System",
+        message: `${players[socket.id]} locked in a team!`,
+        isSystem: true,
+      });
 
       // If we now have 2 teams locked, compute matching players and start round!
+      if (room.isBotMatch && room.pendingTeams.length === 1) {
+        triggerBotTeamSelection(room, team);
+      }
+
       if (room.pendingTeams.length === 2) {
         const team1 = room.pendingTeams[0].team;
         const team2 = room.pendingTeams[1].team;
 
         // Prevent selecting the exact same team
         if (team1.trim().toLowerCase() === team2.trim().toLowerCase()) {
-          io.to(room.id).emit('chatMessage', { 
-            sender: 'System', 
-            message: `⚠️ Both players selected the same team (${team1})! Please choose different teams and lock in again.`, 
-            isSystem: true 
+          io.to(room.id).emit("chatMessage", {
+            sender: "System",
+            message: `⚠️ Both players selected the same team (${team1})! Please choose different teams and lock in again.`,
+            isSystem: true,
           });
-          io.to(room.id).emit('sameTeamSelected', { team: team1 });
+          io.to(room.id).emit("sameTeamSelected", { team: team1 });
           room.pendingTeams = [];
-          io.to(room.id).emit('pendingTeamsUpdated', []);
+          io.to(room.id).emit("pendingTeamsUpdated", []);
           return;
         }
-        
+
         try {
           const matches = await db.getMatchingPlayers(team1, team2);
-          
+
           let filteredMatches = matches;
           if (room.isCustom && room.difficulty) {
-            if (room.difficulty === 'famous') {
-              filteredMatches = matches.filter(p => (p.market_value || 0) >= 10000000);
-            } else if (room.difficulty === 'elite') {
-              filteredMatches = matches.filter(p => (p.market_value || 0) >= 30000000);
+            if (room.difficulty === "famous") {
+              filteredMatches = matches.filter(
+                (p) => (p.market_value || 0) >= 10000000,
+              );
+            } else if (room.difficulty === "elite") {
+              filteredMatches = matches.filter(
+                (p) => (p.market_value || 0) >= 30000000,
+              );
             }
           }
-          
+
           if (filteredMatches.length === 0) {
-            io.to(room.id).emit('noMatchingPlayers', { team1, team2 });
-            
+            io.to(room.id).emit("noMatchingPlayers", { team1, team2 });
+
             let filterDesc = "";
-            if (room.isCustom && room.difficulty === 'famous') filterDesc = " (Famous Only)";
-            if (room.isCustom && room.difficulty === 'elite') filterDesc = " (Elite Only)";
-            
-            io.to(room.id).emit('chatMessage', { 
-              sender: 'System', 
-              message: `❌ No players in our database${filterDesc} played for both ${team1} and ${team2}. Resetting team lock...`, 
-              isSystem: true 
+            if (room.isCustom && room.difficulty === "famous")
+              filterDesc = " (Famous Only)";
+            if (room.isCustom && room.difficulty === "elite")
+              filterDesc = " (Elite Only)";
+
+            io.to(room.id).emit("chatMessage", {
+              sender: "System",
+              message: `❌ No players in our database${filterDesc} played for both ${team1} and ${team2}. Resetting team lock...`,
+              isSystem: true,
             });
             room.pendingTeams = [];
-            io.to(room.id).emit('pendingTeamsUpdated', []);
+            io.to(room.id).emit("pendingTeamsUpdated", []);
           } else {
             clearInterval(room.lobbyTimerInterval);
             room.currentRound = {
               active: true,
               team1,
               team2,
-              validPlayers: filteredMatches.map(p => p.name.toLowerCase()),
-              allValidAnswers: filteredMatches
+              validPlayers: filteredMatches.map((p) => p.name.toLowerCase()),
+              allValidAnswers: filteredMatches,
             };
-            
-            room.skipVotes.clear(); // Clear skip votes for the new round
-            io.to(room.id).emit('skipVoteUpdate', { votes: 0, required: 2 });
 
-            io.to(room.id).emit('roundStarted', { 
-              team1, 
-              team2, 
-              matchCount: filteredMatches.length 
+            room.skipVotes.clear(); // Clear skip votes for the new round
+            io.to(room.id).emit("skipVoteUpdate", { votes: 0, required: 2 });
+
+            io.to(room.id).emit("roundStarted", {
+              team1,
+              team2,
+              matchCount: filteredMatches.length,
             });
 
             // Start countdown timer
@@ -834,83 +1049,110 @@ io.on('connection', async (socket) => {
           }
         } catch (err) {
           console.error("Error starting round:", err);
-          io.to(room.id).emit('chatMessage', { sender: 'System', message: "Error starting game round. Please retry.", isSystem: true });
+          io.to(room.id).emit("chatMessage", {
+            sender: "System",
+            message: "Error starting game round. Please retry.",
+            isSystem: true,
+          });
           room.pendingTeams = [];
-          io.to(room.id).emit('pendingTeamsUpdated', []);
+          io.to(room.id).emit("pendingTeamsUpdated", []);
         }
       }
     }
   });
 
-/**
- * Calculates dynamic HP damage based on the player's peak market value in EUR.
- * Returns both the damage points and the name/difficulty tier of the player.
- */
-function calculateDynamicDamage(marketValue) {
-  const mv = marketValue || 0;
-  if (mv >= 80000000) {
-    return { damage: 400, tier: "Elite / Superstar" };
-  } else if (mv >= 40000000) {
-    return { damage: 600, tier: "Star" };
-  } else if (mv >= 20000000) {
-    return { damage: 800, tier: "Known / Established" };
-  } else if (mv >= 10000000) {
-    return { damage: 1000, tier: "Standard" };
-  } else if (mv >= 3000000) {
-    return { damage: 1200, tier: "Difficult" };
-  } else {
-    return { damage: 1500, tier: "Obscure / Hard" };
+  /**
+   * Calculates dynamic HP damage based on the player's peak market value in EUR.
+   * Returns both the damage points and the name/difficulty tier of the player.
+   */
+  function calculateDynamicDamage(marketValue) {
+    const mv = marketValue || 0;
+    if (mv >= 80000000) {
+      return { damage: 400, tier: "Elite / Superstar" };
+    } else if (mv >= 40000000) {
+      return { damage: 600, tier: "Star" };
+    } else if (mv >= 20000000) {
+      return { damage: 800, tier: "Known / Established" };
+    } else if (mv >= 10000000) {
+      return { damage: 1000, tier: "Standard" };
+    } else if (mv >= 3000000) {
+      return { damage: 1200, tier: "Difficult" };
+    } else {
+      return { damage: 1500, tier: "Obscure / Hard" };
+    }
   }
-}
 
-  socket.on('submitGuess', async (guess) => {
+  socket.on("submitGuess", async (guess) => {
     if (!socket.activeRoom || !rooms[socket.activeRoom]) return;
     const room = rooms[socket.activeRoom];
     if (!room.currentRound.active) return;
-    
+
     const formattedGuess = guess.toLowerCase().trim();
     if (room.currentRound.validPlayers.includes(formattedGuess)) {
       // Clear round timer
       clearInterval(room.timerInterval);
+      if (room.botActionTimeout) {
+        clearTimeout(room.botActionTimeout);
+        room.botActionTimeout = null;
+      }
       room.currentRound.active = false;
-      
+
       // Find matching player details
-      const correctPlayerDetails = room.currentRound.allValidAnswers.find(p => p.name.toLowerCase() === formattedGuess);
-      
-      logServerEvent(socket.sessionId, socket.userId, socket.username, 'GUESS_SUBMIT', {
-        game_mode: 'multiplayer',
-        match_type: room.isRanked ? 'ranked' : (room.isCustom ? 'custom' : 'casual'),
-        player_name: correctPlayerDetails ? correctPlayerDetails.name : guess,
-        correct: true,
-        team_a: room.currentRound.team1,
-        team_b: room.currentRound.team2
-      });
+      const correctPlayerDetails = room.currentRound.allValidAnswers.find(
+        (p) => p.name.toLowerCase() === formattedGuess,
+      );
+
+      logServerEvent(
+        socket.sessionId,
+        socket.userId,
+        socket.username,
+        "GUESS_SUBMIT",
+        {
+          game_mode: "multiplayer",
+          match_type: room.isRanked
+            ? "ranked"
+            : room.isCustom
+              ? "custom"
+              : "casual",
+          player_name: correctPlayerDetails ? correctPlayerDetails.name : guess,
+          correct: true,
+          team_a: room.currentRound.team1,
+          team_b: room.currentRound.team2,
+        },
+      );
 
       let damageDealt = 0;
       let playerTier = "";
-      
+
       // Update winner's score
-      if (room.gameMode === 'survival') {
-        const loserId = room.player1Id === socket.id ? room.player2Id : room.player1Id;
-        const playerMarketValue = correctPlayerDetails ? (correctPlayerDetails.market_value || 0) : 0;
+      if (room.gameMode === "survival") {
+        const loserId =
+          room.player1Id === socket.id ? room.player2Id : room.player1Id;
+        const playerMarketValue = correctPlayerDetails
+          ? correctPlayerDetails.market_value || 0
+          : 0;
         const dynamicRes = calculateDynamicDamage(playerMarketValue);
-        
+
         // Scale damage proportionally to starting HP (relative to 5000 HP baseline)
         const scaleFactor = (room.startingHP || 5000) / 5000;
         damageDealt = Math.round(dynamicRes.damage * scaleFactor);
         playerTier = dynamicRes.tier;
-        room.scores[loserId] = Math.max(0, (room.scores[loserId] || (room.startingHP || 5000)) - damageDealt);
+        room.scores[loserId] = Math.max(
+          0,
+          (room.scores[loserId] || room.startingHP || 5000) - damageDealt,
+        );
       } else {
         room.scores[socket.id] = (room.scores[socket.id] || 0) + 1;
       }
-      
+
       // Check if match is won
-      const isMatchWon = room.gameMode === 'survival'
-        ? Object.values(room.scores).some(hp => hp <= 0)
-        : room.scores[socket.id] >= (room.targetScore || 3);
-        
+      const isMatchWon =
+        room.gameMode === "survival"
+          ? Object.values(room.scores).some((hp) => hp <= 0)
+          : room.scores[socket.id] >= (room.targetScore || 3);
+
       let winnerName = players[socket.id];
-      if (room.gameMode === 'survival' && isMatchWon) {
+      if (room.gameMode === "survival" && isMatchWon) {
         const p1Hp = room.scores[room.player1Id] || 0;
         const p2Hp = room.scores[room.player2Id] || 0;
         const winnerId = p1Hp > p2Hp ? room.player1Id : room.player2Id;
@@ -923,7 +1165,7 @@ function calculateDynamicDamage(marketValue) {
         matchStats = await handleMatchEnd(room, socket);
       }
 
-      io.to(room.id).emit('roundOver', {
+      io.to(room.id).emit("roundOver", {
         reason: "win",
         winner: winnerName,
         answer: correctPlayerDetails ? correctPlayerDetails.name : guess,
@@ -933,63 +1175,89 @@ function calculateDynamicDamage(marketValue) {
         isMatchWon,
         matchStats, // Send stats to let client display MMR progress
         damageDealt,
-        playerTier
+        playerTier,
       });
 
       room.pendingTeams = []; // Reset for next round
       room.skipVotes.clear();
-      io.to(room.id).emit('pendingTeamsUpdated', []);
+      io.to(room.id).emit("pendingTeamsUpdated", []);
       broadcastRoomPlayers(room);
-      
+
       if (!isMatchWon) {
         setTimeout(() => {
           startLobbyTimer(room);
         }, 5000);
       }
     } else {
-      logServerEvent(socket.sessionId, socket.userId, socket.username, 'GUESS_SUBMIT', {
-        game_mode: 'multiplayer',
-        match_type: room.isRanked ? 'ranked' : (room.isCustom ? 'custom' : 'casual'),
-        player_name: guess,
-        correct: false,
-        team_a: room.currentRound.team1,
-        team_b: room.currentRound.team2
-      });
+      logServerEvent(
+        socket.sessionId,
+        socket.userId,
+        socket.username,
+        "GUESS_SUBMIT",
+        {
+          game_mode: "multiplayer",
+          match_type: room.isRanked
+            ? "ranked"
+            : room.isCustom
+              ? "custom"
+              : "casual",
+          player_name: guess,
+          correct: false,
+          team_a: room.currentRound.team1,
+          team_b: room.currentRound.team2,
+        },
+      );
 
-      socket.emit('incorrectGuess', guess);
+      socket.emit("incorrectGuess", guess);
     }
   });
 
   // Handle manual skip/reset
-  socket.on('skipRound', () => {
+  socket.on("skipRound", () => {
     if (!socket.activeRoom || !rooms[socket.activeRoom]) return;
     const room = rooms[socket.activeRoom];
     if (!room.currentRound.active) return;
 
-    room.skipVotes.add(socket.id);
-    
-    io.to(room.id).emit('skipVoteUpdate', { votes: room.skipVotes.size, required: 2 });
-    io.to(room.id).emit('chatMessage', { 
-      sender: 'System', 
-      message: `🗳️ ${players[socket.id]} voted to skip the round. (${room.skipVotes.size}/2)`, 
-      isSystem: true 
+    if (room.isBotMatch) {
+      room.skipVotes.add(socket.id);
+      room.skipVotes.add(room.player2Id);
+    } else {
+      room.skipVotes.add(socket.id);
+    }
+
+    io.to(room.id).emit("skipVoteUpdate", {
+      votes: room.skipVotes.size,
+      required: 2,
+    });
+    io.to(room.id).emit("chatMessage", {
+      sender: "System",
+      message: `🗳️ ${players[socket.id]} voted to skip the round. (${room.skipVotes.size}/2)`,
+      isSystem: true,
     });
 
     if (room.skipVotes.size >= 2) {
       clearInterval(room.timerInterval);
+      if (room.botActionTimeout) {
+        clearTimeout(room.botActionTimeout);
+        room.botActionTimeout = null;
+      }
       room.currentRound.active = false;
       const allAnswers = room.currentRound.allValidAnswers;
       room.pendingTeams = [];
       room.skipVotes.clear();
-      
-      io.to(room.id).emit('roundOver', {
+
+      io.to(room.id).emit("roundOver", {
         reason: "skip",
         allAnswers,
-        scores: room.scores
+        scores: room.scores,
       });
-      io.to(room.id).emit('pendingTeamsUpdated', []);
-      io.to(room.id).emit('chatMessage', { sender: 'System', message: "🏳️ Round was skipped by collective player vote.", isSystem: true });
-      
+      io.to(room.id).emit("pendingTeamsUpdated", []);
+      io.to(room.id).emit("chatMessage", {
+        sender: "System",
+        message: "🏳️ Round was skipped by collective player vote.",
+        isSystem: true,
+      });
+
       setTimeout(() => {
         startLobbyTimer(room);
       }, 5000);
@@ -997,19 +1265,46 @@ function calculateDynamicDamage(marketValue) {
   });
 
   // Handle player rematch requests
-  socket.on('requestRematch', () => {
+  socket.on("requestRematch", () => {
     if (!socket.activeRoom || !rooms[socket.activeRoom]) return;
     const room = rooms[socket.activeRoom];
 
     room.rematchVotes.add(socket.id);
-    
+
     const voteList = Array.from(room.rematchVotes);
-    io.to(room.id).emit('rematchVoteUpdate', { votes: voteList });
+    io.to(room.id).emit("rematchVoteUpdate", { votes: voteList });
 
     // If both players agreed to rematch, reset the arena scores and start!
-    if (room.rematchVotes.size === 2) {
+    if (room.isBotMatch) {
+      setTimeout(() => {
+        if (!rooms[room.id]) return;
+        room.rematchVotes.add(room.player2Id);
+        const nextVoteList = Array.from(room.rematchVotes);
+        io.to(room.id).emit("rematchVoteUpdate", { votes: nextVoteList });
+
+        for (const id in room.scores) {
+          room.scores[id] =
+            room.gameMode === "survival" ? room.startingHP || 5000 : 0;
+        }
+        room.pendingTeams = [];
+        room.skipVotes.clear();
+        room.rematchVotes.clear();
+        room.currentRound = {
+          active: false,
+          team1: null,
+          team2: null,
+          validPlayers: [],
+          allValidAnswers: [],
+        };
+
+        io.to(room.id).emit("rematchStarted");
+        broadcastRoomPlayers(room);
+        startLobbyTimer(room);
+      }, 1000);
+    } else if (room.rematchVotes.size === 2) {
       for (const id in room.scores) {
-        room.scores[id] = room.gameMode === 'survival' ? (room.startingHP || 5000) : 0;
+        room.scores[id] =
+          room.gameMode === "survival" ? room.startingHP || 5000 : 0;
       }
       room.pendingTeams = [];
       room.skipVotes.clear();
@@ -1019,22 +1314,22 @@ function calculateDynamicDamage(marketValue) {
         team1: null,
         team2: null,
         validPlayers: [],
-        allValidAnswers: []
+        allValidAnswers: [],
       };
 
-      io.to(room.id).emit('rematchStarted');
+      io.to(room.id).emit("rematchStarted");
       broadcastRoomPlayers(room);
       startLobbyTimer(room);
     }
   });
 
   // Handle player disconnection
-  socket.on('disconnect', () => {
+  socket.on("disconnect", () => {
     console.log(`${players[socket.id]} disconnected:`, socket.id);
-    
+
     // Remove from matchmaking queues
-    matchmakingQueue = matchmakingQueue.filter(id => id !== socket.id);
-    rankedQueue = rankedQueue.filter(p => p.socketId !== socket.id);
+    matchmakingQueue = matchmakingQueue.filter((id) => id !== socket.id);
+    rankedQueue = rankedQueue.filter((p) => p.socketId !== socket.id);
 
     // Remove from active room if inside one
     handleRoomExit(socket);
@@ -1050,15 +1345,19 @@ function broadcastRoomPlayers(room) {
   const roomPlayerList = Object.entries(room.players).map(([id, name]) => ({
     id,
     name,
-    score: room.scores[id] || 0
+    score: room.scores[id] || 0,
   }));
-  io.to(room.id).emit('playersUpdated', roomPlayerList);
+  io.to(room.id).emit("playersUpdated", roomPlayerList);
 }
 
 // Helper: Broadcast global player counter to all menu clients
 function broadcastGlobalPlayers() {
-  const menuClients = Object.entries(players).map(([id, name]) => ({ id, name, score: 0 }));
-  io.emit('playersUpdated', menuClients);
+  const menuClients = Object.entries(players).map(([id, name]) => ({
+    id,
+    name,
+    score: 0,
+  }));
+  io.emit("playersUpdated", menuClients);
 }
 
 // Helper: Process room exit for a client
@@ -1069,13 +1368,18 @@ function handleRoomExit(socket) {
 
     clearInterval(room.timerInterval);
     clearInterval(room.lobbyTimerInterval);
-    
+    if (room.botActionTimeout) {
+      clearTimeout(room.botActionTimeout);
+      room.botActionTimeout = null;
+    }
+
     // Notify the other matched player that their opponent left
-    socket.to(roomId).emit('opponentLeft');
-    socket.to(roomId).emit('rematchRejected');
+    socket.to(roomId).emit("opponentLeft");
+    socket.to(roomId).emit("rematchRejected");
 
     // Clean up roomId state on both sockets
-    const opponentId = room.player1Id === socket.id ? room.player2Id : room.player1Id;
+    const opponentId =
+      room.player1Id === socket.id ? room.player2Id : room.player1Id;
     const opponentSocket = io.sockets.sockets.get(opponentId);
     if (opponentSocket) {
       delete opponentSocket.activeRoom;
@@ -1083,7 +1387,9 @@ function handleRoomExit(socket) {
 
     delete socket.activeRoom;
     delete rooms[roomId];
-    console.log(`Arena destroyed: Room ${roomId} collapsed due to player leaving.`);
+    console.log(
+      `Arena destroyed: Room ${roomId} collapsed due to player leaving.`,
+    );
   }
 }
 
@@ -1091,23 +1397,24 @@ function handleRoomExit(socket) {
 function startLobbyTimer(room) {
   clearInterval(room.lobbyTimerInterval);
   clearInterval(room.timerInterval);
-  
+
   room.lobbyTimerSeconds = 30;
-  io.to(room.id).emit('lobbyTimerUpdate', room.lobbyTimerSeconds);
-  
+  io.to(room.id).emit("lobbyTimerUpdate", room.lobbyTimerSeconds);
+
   room.lobbyTimerInterval = setInterval(() => {
-    const isMatchOver = room.gameMode === 'survival'
-      ? Object.values(room.scores).some(hp => hp <= 0)
-      : Object.values(room.scores).some(s => s >= (room.targetScore || 3));
-      
+    const isMatchOver =
+      room.gameMode === "survival"
+        ? Object.values(room.scores).some((hp) => hp <= 0)
+        : Object.values(room.scores).some((s) => s >= (room.targetScore || 3));
+
     if (isMatchOver) {
       clearInterval(room.lobbyTimerInterval);
       return;
     }
 
     room.lobbyTimerSeconds--;
-    io.to(room.id).emit('lobbyTimerUpdate', room.lobbyTimerSeconds);
-    
+    io.to(room.id).emit("lobbyTimerUpdate", room.lobbyTimerSeconds);
+
     if (room.lobbyTimerSeconds <= 0) {
       clearInterval(room.lobbyTimerInterval);
       handleLobbyTimeout(room);
@@ -1116,25 +1423,32 @@ function startLobbyTimer(room) {
 }
 
 async function handleLobbyTimeout(room) {
-  const submittedIds = room.pendingTeams.map(p => p.socketId);
+  const submittedIds = room.pendingTeams.map((p) => p.socketId);
   const p1Submitted = submittedIds.includes(room.player1Id);
-  const p2Submitted = room.player2Id ? submittedIds.includes(room.player2Id) : false;
+  const p2Submitted = room.player2Id
+    ? submittedIds.includes(room.player2Id)
+    : false;
 
   if (p1Submitted && !p2Submitted) {
     room.consecutiveAfkRounds = 0;
-    
-    if (room.gameMode === 'survival') {
+
+    if (room.gameMode === "survival") {
       const scaleFactor = (room.startingHP || 5000) / 5000;
       const timeoutDamage = Math.round(1000 * scaleFactor);
-      room.scores[room.player2Id] = Math.max(0, (room.scores[room.player2Id] || (room.startingHP || 5000)) - timeoutDamage);
+      room.scores[room.player2Id] = Math.max(
+        0,
+        (room.scores[room.player2Id] || room.startingHP || 5000) -
+          timeoutDamage,
+      );
     } else {
       room.scores[room.player1Id] = (room.scores[room.player1Id] || 0) + 1;
     }
-    
-    const isMatchWon = room.gameMode === 'survival'
-      ? Object.values(room.scores).some(hp => hp <= 0)
-      : room.scores[room.player1Id] >= (room.targetScore || 3);
-      
+
+    const isMatchWon =
+      room.gameMode === "survival"
+        ? Object.values(room.scores).some((hp) => hp <= 0)
+        : room.scores[room.player1Id] >= (room.targetScore || 3);
+
     let matchStats = null;
     if (isMatchWon) {
       const p1Socket = io.sockets.sockets.get(room.player1Id);
@@ -1142,48 +1456,52 @@ async function handleLobbyTimeout(room) {
         matchStats = await handleMatchEnd(room, p1Socket);
       }
     }
-    
-    io.to(room.id).emit('roundOver', {
+
+    io.to(room.id).emit("roundOver", {
       reason: "win",
       winner: room.players[room.player1Id],
       answer: "AFK Timeout (Opponent Failed to Choose)",
       allAnswers: [],
       scores: room.scores,
       isMatchWon,
-      matchStats
+      matchStats,
     });
-    
-    io.to(room.id).emit('chatMessage', {
-      sender: 'System',
+
+    io.to(room.id).emit("chatMessage", {
+      sender: "System",
       message: `⏰ Team Selection Timeout! ${room.players[room.player2Id]} failed to choose a team in time, round awarded to ${room.players[room.player1Id]}!`,
-      isSystem: true
+      isSystem: true,
     });
-    
+
     room.pendingTeams = [];
-    io.to(room.id).emit('pendingTeamsUpdated', []);
+    io.to(room.id).emit("pendingTeamsUpdated", []);
     broadcastRoomPlayers(room);
-    
+
     if (!isMatchWon) {
       setTimeout(() => {
         startLobbyTimer(room);
       }, 5000);
     }
-
   } else if (!p1Submitted && p2Submitted) {
     room.consecutiveAfkRounds = 0;
-    
-    if (room.gameMode === 'survival') {
+
+    if (room.gameMode === "survival") {
       const scaleFactor = (room.startingHP || 5000) / 5000;
       const timeoutDamage = Math.round(1000 * scaleFactor);
-      room.scores[room.player1Id] = Math.max(0, (room.scores[room.player1Id] || (room.startingHP || 5000)) - timeoutDamage);
+      room.scores[room.player1Id] = Math.max(
+        0,
+        (room.scores[room.player1Id] || room.startingHP || 5000) -
+          timeoutDamage,
+      );
     } else {
       room.scores[room.player2Id] = (room.scores[room.player2Id] || 0) + 1;
     }
-    
-    const isMatchWon = room.gameMode === 'survival'
-      ? Object.values(room.scores).some(hp => hp <= 0)
-      : room.scores[room.player2Id] >= (room.targetScore || 3);
-      
+
+    const isMatchWon =
+      room.gameMode === "survival"
+        ? Object.values(room.scores).some((hp) => hp <= 0)
+        : room.scores[room.player2Id] >= (room.targetScore || 3);
+
     let matchStats = null;
     if (isMatchWon) {
       const p2Socket = io.sockets.sockets.get(room.player2Id);
@@ -1191,51 +1509,50 @@ async function handleLobbyTimeout(room) {
         matchStats = await handleMatchEnd(room, p2Socket);
       }
     }
-    
-    io.to(room.id).emit('roundOver', {
+
+    io.to(room.id).emit("roundOver", {
       reason: "win",
       winner: room.players[room.player2Id],
       answer: "AFK Timeout (Opponent Failed to Choose)",
       allAnswers: [],
       scores: room.scores,
       isMatchWon,
-      matchStats
+      matchStats,
     });
-    
-    io.to(room.id).emit('chatMessage', {
-      sender: 'System',
+
+    io.to(room.id).emit("chatMessage", {
+      sender: "System",
       message: `⏰ Team Selection Timeout! ${room.players[room.player1Id]} failed to choose a team in time, round awarded to ${room.players[room.player2Id]}!`,
-      isSystem: true
+      isSystem: true,
     });
-    
+
     room.pendingTeams = [];
-    io.to(room.id).emit('pendingTeamsUpdated', []);
+    io.to(room.id).emit("pendingTeamsUpdated", []);
     broadcastRoomPlayers(room);
-    
+
     if (!isMatchWon) {
       setTimeout(() => {
         startLobbyTimer(room);
       }, 5000);
     }
-
   } else {
     room.consecutiveAfkRounds = (room.consecutiveAfkRounds || 0) + 1;
-    
-    io.to(room.id).emit('chatMessage', {
-      sender: 'System',
+
+    io.to(room.id).emit("chatMessage", {
+      sender: "System",
       message: `⏰ Team Selection Timeout! Neither player selected a team. AFK Check: ${room.consecutiveAfkRounds}/5`,
-      isSystem: true
+      isSystem: true,
     });
 
     if (room.consecutiveAfkRounds >= 5) {
       let winnerName = "Draw";
       let isMatchWon = true;
-      
+
       const p1Score = room.scores[room.player1Id] || 0;
-      const p2Score = room.player2Id ? (room.scores[room.player2Id] || 0) : 0;
-      
+      const p2Score = room.player2Id ? room.scores[room.player2Id] || 0 : 0;
+
       let winnerSocket = null;
-      
+
       if (p1Score > p2Score) {
         winnerName = room.players[room.player1Id];
         winnerSocket = io.sockets.sockets.get(room.player1Id);
@@ -1243,45 +1560,44 @@ async function handleLobbyTimeout(room) {
         winnerName = room.players[room.player2Id];
         winnerSocket = io.sockets.sockets.get(room.player2Id);
       }
-      
+
       let matchStats = null;
       if (winnerSocket) {
         matchStats = await handleMatchEnd(room, winnerSocket);
       }
-      
-      io.to(room.id).emit('roundOver', {
+
+      io.to(room.id).emit("roundOver", {
         reason: "timeout",
         winner: winnerName,
         answer: "5 Consecutive AFK Rounds (Match Over)",
         allAnswers: [],
         scores: room.scores,
         isMatchWon,
-        matchStats
+        matchStats,
       });
-      
-      io.to(room.id).emit('chatMessage', {
-          sender: 'System',
-          message: `🏁 Match terminated due to 5 consecutive AFK rounds! Result: ${winnerName === "Draw" ? "Draw" : "Winner: " + winnerName}`,
-          isSystem: true
-      });
-      
-      room.pendingTeams = [];
-      io.to(room.id).emit('pendingTeamsUpdated', []);
-      broadcastRoomPlayers(room);
 
+      io.to(room.id).emit("chatMessage", {
+        sender: "System",
+        message: `🏁 Match terminated due to 5 consecutive AFK rounds! Result: ${winnerName === "Draw" ? "Draw" : "Winner: " + winnerName}`,
+        isSystem: true,
+      });
+
+      room.pendingTeams = [];
+      io.to(room.id).emit("pendingTeamsUpdated", []);
+      broadcastRoomPlayers(room);
     } else {
-      io.to(room.id).emit('roundOver', {
+      io.to(room.id).emit("roundOver", {
         reason: "skip",
         answer: "No Team Selected",
         allAnswers: [],
         scores: room.scores,
-        isMatchWon: false
+        isMatchWon: false,
       });
-      
+
       room.pendingTeams = [];
-      io.to(room.id).emit('pendingTeamsUpdated', []);
+      io.to(room.id).emit("pendingTeamsUpdated", []);
       broadcastRoomPlayers(room);
-      
+
       setTimeout(() => {
         startLobbyTimer(room);
       }, 5000);
@@ -1293,12 +1609,12 @@ async function handleLobbyTimeout(room) {
 function startRoomTimer(room) {
   clearInterval(room.timerInterval);
   room.timerSeconds = room.timeLimit || 30;
-  io.to(room.id).emit('timerUpdate', room.timerSeconds);
-  
+  io.to(room.id).emit("timerUpdate", room.timerSeconds);
+
   room.timerInterval = setInterval(() => {
     room.timerSeconds--;
-    io.to(room.id).emit('timerUpdate', room.timerSeconds);
-    
+    io.to(room.id).emit("timerUpdate", room.timerSeconds);
+
     if (room.timerSeconds <= 0) {
       clearInterval(room.timerInterval);
       endRoomRoundByTimeout(room);
@@ -1311,17 +1627,26 @@ function endRoomRoundByTimeout(room) {
   const allAnswers = room.currentRound.allValidAnswers;
   room.pendingTeams = [];
   room.skipVotes.clear();
-  
-  if (room.gameMode === 'survival') {
+
+  if (room.gameMode === "survival") {
     const scaleFactor = (room.startingHP || 5000) / 5000;
     const timeoutDamage = Math.round(500 * scaleFactor);
-    room.scores[room.player1Id] = Math.max(0, (room.scores[room.player1Id] || (room.startingHP || 5000)) - timeoutDamage);
+    room.scores[room.player1Id] = Math.max(
+      0,
+      (room.scores[room.player1Id] || room.startingHP || 5000) - timeoutDamage,
+    );
     if (room.player2Id) {
-      room.scores[room.player2Id] = Math.max(0, (room.scores[room.player2Id] || (room.startingHP || 5000)) - timeoutDamage);
+      room.scores[room.player2Id] = Math.max(
+        0,
+        (room.scores[room.player2Id] || room.startingHP || 5000) -
+          timeoutDamage,
+      );
     }
   }
 
-  const isMatchWon = room.gameMode === 'survival' && Object.values(room.scores).some(hp => hp <= 0);
+  const isMatchWon =
+    room.gameMode === "survival" &&
+    Object.values(room.scores).some((hp) => hp <= 0);
   let winnerName = null;
   if (isMatchWon) {
     const p1Hp = room.scores[room.player1Id] || 0;
@@ -1334,17 +1659,21 @@ function endRoomRoundByTimeout(room) {
     }
   }
 
-  io.to(room.id).emit('roundOver', {
+  io.to(room.id).emit("roundOver", {
     reason: "timeout",
     allAnswers,
     scores: room.scores,
     isMatchWon,
-    winner: winnerName
+    winner: winnerName,
   });
-  
-  io.to(room.id).emit('pendingTeamsUpdated', []);
-  io.to(room.id).emit('chatMessage', { sender: 'System', message: "⏰ Time's up! No one guessed correctly.", isSystem: true });
-  
+
+  io.to(room.id).emit("pendingTeamsUpdated", []);
+  io.to(room.id).emit("chatMessage", {
+    sender: "System",
+    message: "⏰ Time's up! No one guessed correctly.",
+    isSystem: true,
+  });
+
   if (!isMatchWon) {
     setTimeout(() => {
       startLobbyTimer(room);
@@ -1363,25 +1692,31 @@ async function handleMatchEnd(room, winnerSocket) {
 
   // ONLY modify and persist MMR/League if the room is an official Ranked Match!
   if (!room.isRanked) {
-    console.log(`[Casual] Match ended in room ${room.id}. Quick matches do not affect MMR.`);
+    console.log(
+      `[Casual] Match ended in room ${room.id}. Quick matches do not affect MMR.`,
+    );
     return null;
   }
+
+  const isWinnerBot =
+    typeof winnerId === "string" && winnerId.startsWith("bot_");
+  const isLoserBot = typeof loserId === "string" && loserId.startsWith("bot_");
 
   try {
     const database = await db.getDB();
 
-    // 1. Update Winner (if registered)
-    if (!winnerSocket.isGuest) {
+    // 1. Update Winner (if registered and not a bot)
+    if (!isWinnerBot && winnerSocket && !winnerSocket.isGuest) {
       const currentMMR = winnerSocket.mmr || 1000;
       const newMMR = currentMMR + 25;
       const newLeague = getLeagueByMMR(newMMR);
       const newWins = (winnerSocket.wins || 0) + 1;
-      
+
       await database.run(
         "UPDATE users SET mmr = ?, league = ?, wins = ? WHERE id = ?",
-        [newMMR, newLeague, newWins, winnerSocket.userId]
+        [newMMR, newLeague, newWins, winnerSocket.userId],
       );
-      
+
       winnerSocket.mmr = newMMR;
       winnerSocket.league = newLeague;
       winnerSocket.wins = newWins;
@@ -1391,11 +1726,13 @@ async function handleMatchEnd(room, winnerSocket) {
         newMMR,
         newLeague,
       };
-      console.log(`[Ranked] Winner ${winnerSocket.username} updated to ${newMMR} MMR (${newLeague})`);
+      console.log(
+        `[Ranked] Winner ${winnerSocket.username} updated to ${newMMR} MMR (${newLeague})`,
+      );
     }
 
-    // 2. Update Loser (if registered)
-    if (loserSocket && !loserSocket.isGuest) {
+    // 2. Update Loser (if registered and not a bot)
+    if (!isLoserBot && loserSocket && !loserSocket.isGuest) {
       const currentMMR = loserSocket.mmr || 1000;
       const newMMR = Math.max(100, currentMMR - 15); // Minimum floor of 100 MMR
       const newLeague = getLeagueByMMR(newMMR);
@@ -1403,7 +1740,7 @@ async function handleMatchEnd(room, winnerSocket) {
 
       await database.run(
         "UPDATE users SET mmr = ?, league = ?, losses = ? WHERE id = ?",
-        [newMMR, newLeague, newLosses, loserSocket.userId]
+        [newMMR, newLeague, newLosses, loserSocket.userId],
       );
 
       loserSocket.mmr = newMMR;
@@ -1415,13 +1752,294 @@ async function handleMatchEnd(room, winnerSocket) {
         newMMR,
         newLeague,
       };
-      console.log(`[Ranked] Loser ${loserSocket.username} updated to ${newMMR} MMR (${newLeague})`);
+      console.log(
+        `[Ranked] Loser ${loserSocket.username} updated to ${newMMR} MMR (${newLeague})`,
+      );
     }
   } catch (err) {
     console.error("Error updating user MMR on match end:", err);
   }
 
   return { winnerUpdates, loserUpdates };
+}
+
+const BOT_NAMES = [
+  "Bot Guardiola",
+  "Bot Ancelotti",
+  "Bot Klopp",
+  "Bot Mourinho",
+  "Bot Zidane",
+  "Bot Arteta",
+  "Bot Inzaghi",
+];
+const BOT_TEAMS = [
+  "Real Madrid",
+  "Barcelona",
+  "Manchester United Football Club",
+  "Manchester City Football Club",
+  "Liverpool",
+  "Chelsea",
+  "Arsenal",
+  "Bayern Munich",
+  "Borussia Dortmund",
+  "Juventus",
+  "AC Milan",
+  "Football Club Internazionale Milano S.p.A.",
+  "Paris Saint-Germain Football Club",
+  "Club Atlético de Madrid S.A.D.",
+];
+
+function startBotMatch(socket, type) {
+  if (socket.activeRoom) return;
+
+  const botName = BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)];
+  const botId = `bot_${Math.random().toString(36).substring(2, 9)}`;
+  const roomId = `room_bot_${Math.random().toString(36).substring(2, 9)}`;
+
+  socket.join(roomId);
+  socket.activeRoom = roomId;
+
+  rooms[roomId] = {
+    id: roomId,
+    player1Id: socket.id,
+    player2Id: botId,
+    isBotMatch: true,
+    isRanked: type === "ranked",
+    players: {
+      [socket.id]: players[socket.id],
+      [botId]: botName,
+    },
+    scores: {
+      [socket.id]: 0,
+      [botId]: 0,
+    },
+    currentRound: {
+      active: false,
+      team1: null,
+      team2: null,
+      validPlayers: [],
+      allValidAnswers: [],
+    },
+    pendingTeams: [],
+    skipVotes: new Set(),
+    rematchVotes: new Set(),
+    timerSeconds: 30,
+    timerInterval: null,
+    lobbyTimerSeconds: 30,
+    lobbyTimerInterval: null,
+    consecutiveAfkRounds: 0,
+    botActionTimeout: null,
+  };
+
+  const room = rooms[roomId];
+  console.log(
+    `[Bot Match] Created match for ${players[socket.id]} vs ${botName} (${type}) in ${roomId}`,
+  );
+
+  logServerEvent(
+    socket.sessionId,
+    socket.userId,
+    socket.username,
+    "MULTIPLAYER_MATCH",
+    { match_type: type, role: "player1", room_id: roomId, vs_bot: true },
+  );
+
+  // Emit matchFound
+  socket.emit("matchFound", { roomId });
+
+  // Broadcast initial scoreboard
+  broadcastRoomPlayers(room);
+  socket.emit("chatMessage", {
+    sender: "System",
+    message: `🤖 Bot Match Started! You are playing against ${botName}. Select your team to start!`,
+    isSystem: true,
+  });
+  startLobbyTimer(room);
+}
+
+function cleanTeamSearchParam(str) {
+  if (!str) return '';
+  return str
+    .toLowerCase()
+    .replace(/ç/g, 'c')
+    .replace(/ğ/g, 'g')
+    .replace(/ı/g, 'i')
+    .replace(/ö/g, 'o')
+    .replace(/ş/g, 's')
+    .replace(/ü/g, 'u')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+async function triggerBotTeamSelection(room, userTeam) {
+  setTimeout(async () => {
+    if (!rooms[room.id]) return; // Room collapsed
+
+    const cleanUserTeam = cleanTeamSearchParam(userTeam);
+    let botTeam = BOT_TEAMS[Math.floor(Math.random() * BOT_TEAMS.length)];
+    try {
+      const database = await db.getDB();
+      const potentialTeams = await database.all(
+        `
+        SELECT DISTINCT t2.name
+        FROM player_teams pt1
+        JOIN player_teams pt2 ON pt1.player_id = pt2.player_id
+        JOIN teams t1 ON pt1.team_id = t1.id
+        JOIN teams t2 ON pt2.team_id = t2.id
+        WHERE (
+          REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LOWER(t1.name), 'ç', 'c'), 'ğ', 'g'), 'ı', 'i'), 'ö', 'o'), 'ş', 's'), 'ü', 'u'), 'ı', 'i') LIKE '%' || ? || '%' OR
+          REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LOWER(t1.display_name), 'ç', 'c'), 'ğ', 'g'), 'ı', 'i'), 'ö', 'o'), 'ş', 's'), 'ü', 'u'), 'ı', 'i') LIKE '%' || ? || '%'
+        ) AND t2.id != t1.id
+        LIMIT 15
+      `,
+        [cleanUserTeam, cleanUserTeam],
+      );
+
+      if (potentialTeams && potentialTeams.length > 0) {
+        botTeam =
+          potentialTeams[Math.floor(Math.random() * potentialTeams.length)]
+            .name;
+      }
+    } catch (err) {
+      console.error("Error looking up potential bot teams:", err);
+    }
+
+    room.pendingTeams.push({
+      team: botTeam,
+      socketId: room.player2Id,
+      playerName: room.players[room.player2Id],
+    });
+    const lockedInNames = room.pendingTeams.map((p) => p.playerName);
+    io.to(room.id).emit("pendingTeamsUpdated", lockedInNames);
+    io.to(room.id).emit("chatMessage", {
+      sender: "System",
+      message: `${room.players[room.player2Id]} locked in a team!`,
+      isSystem: true,
+    });
+
+    await startBotRound(room, userTeam, botTeam);
+  }, 1200);
+}
+
+async function startBotRound(room, team1, team2) {
+  try {
+    const matches = await db.getMatchingPlayers(team1, team2);
+    if (matches.length === 0) {
+      io.to(room.id).emit("noMatchingPlayers", { team1, team2 });
+      io.to(room.id).emit("chatMessage", {
+        sender: "System",
+        message: `❌ No players in our database played for both ${team1} and ${team2}. Resetting team lock...`,
+        isSystem: true,
+      });
+      room.pendingTeams = [];
+      io.to(room.id).emit("pendingTeamsUpdated", []);
+      startLobbyTimer(room);
+    } else {
+      clearInterval(room.lobbyTimerInterval);
+      room.currentRound = {
+        active: true,
+        team1,
+        team2,
+        validPlayers: matches.map((p) => p.name.toLowerCase()),
+        allValidAnswers: matches,
+      };
+
+      room.skipVotes.clear();
+      io.to(room.id).emit("skipVoteUpdate", { votes: 0, required: 2 });
+
+      io.to(room.id).emit("roundStarted", {
+        team1,
+        team2,
+        matchCount: matches.length,
+      });
+
+      // Start countdown timer
+      startRoomTimer(room);
+
+      // Trigger bot guess decision!
+      triggerBotGameplayAction(room);
+    }
+  } catch (err) {
+    console.error("Error starting bot round:", err);
+    room.pendingTeams = [];
+    io.to(room.id).emit("pendingTeamsUpdated", []);
+    startLobbyTimer(room);
+  }
+}
+
+function triggerBotGameplayAction(room) {
+  if (room.botActionTimeout) {
+    clearTimeout(room.botActionTimeout);
+  }
+
+  // Bot makes a guess with a 65% success probability
+  const willGuess = Math.random() < 0.65;
+  if (!willGuess) return;
+
+  // Delay between 8 and 20 seconds
+  const delay = 8000 + Math.floor(Math.random() * 12000);
+
+  room.botActionTimeout = setTimeout(() => {
+    if (!rooms[room.id] || !room.currentRound.active) return;
+
+    const validNames = room.currentRound.validPlayers;
+    if (validNames.length === 0) return;
+    const botGuess = validNames[Math.floor(Math.random() * validNames.length)];
+
+    executeBotGuess(room, botGuess);
+  }, delay);
+}
+
+async function executeBotGuess(room, guess) {
+  if (!room.currentRound.active) return;
+
+  const formattedGuess = guess.toLowerCase().trim();
+  const correctPlayerDetails = room.currentRound.allValidAnswers.find(
+    (p) => p.name.toLowerCase() === formattedGuess,
+  );
+
+  if (correctPlayerDetails) {
+    clearInterval(room.timerInterval);
+    room.currentRound.active = false;
+
+    const botId = room.player2Id;
+    room.scores[botId] = (room.scores[botId] || 0) + 1;
+
+    const isMatchWon = room.scores[botId] >= (room.targetScore || 3);
+    const winnerName = room.players[botId];
+
+    let matchStats = null;
+    if (isMatchWon) {
+      matchStats = await handleMatchEnd(room, {
+        id: botId,
+        username: winnerName,
+      });
+    }
+
+    io.to(room.id).emit("roundOver", {
+      reason: "win",
+      winner: winnerName,
+      answer: correctPlayerDetails.name,
+      playerDetails: correctPlayerDetails,
+      allAnswers: room.currentRound.allValidAnswers,
+      scores: room.scores,
+      isMatchWon,
+      matchStats,
+      damageDealt: 0,
+      playerTier: "",
+    });
+
+    room.pendingTeams = [];
+    room.skipVotes.clear();
+    io.to(room.id).emit("pendingTeamsUpdated", []);
+    broadcastRoomPlayers(room);
+
+    if (!isMatchWon) {
+      setTimeout(() => {
+        startLobbyTimer(room);
+      }, 5000);
+    }
+  }
 }
 
 // Start HTTP server

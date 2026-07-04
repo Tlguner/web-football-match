@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { logEvent } from "../utils/analytics";
+import { playCorrect, playWrong, playTimeout, playStreak, playLevelUp } from "../utils/sounds";
+import { calculateXP, awardXP } from "../utils/xp";
 import {
   Shield,
   Trophy,
@@ -14,6 +16,7 @@ import {
   Award,
   Flame,
   RotateCcw,
+  Star,
 } from "lucide-react";
 
 export default function SinglePlayer({ user, isGuestSession, setUser, onBack }) {
@@ -44,6 +47,10 @@ export default function SinglePlayer({ user, isGuestSession, setUser, onBack }) 
   const feedbackTimeoutRef = useRef(null);
   const isActiveRef = useRef(false);
 
+  // XP & Level-up states
+  const [accumulatedXP, setAccumulatedXP] = useState(0);
+  const [gameOverXPResult, setGameOverXPResult] = useState(null); // { xpAwarded, oldXP, newXP, oldLevel, newLevel, leveledUp }
+
   // Safely clean up timers and timeouts on unmount
   useEffect(() => {
     return () => {
@@ -58,10 +65,10 @@ export default function SinglePlayer({ user, isGuestSession, setUser, onBack }) 
     if (!isGuestSession && user) {
       setHighScore(user.singleplayer_highscore || 0);
     } else {
-      const key = `crossteam_singleplayer_highscore_${difficulty}`;
+      const key = `crossteam_clash_singleplayer_highscore_${difficulty}`;
       const guestHighScore =
         localStorage.getItem(key) ||
-        localStorage.getItem("crossteam_singleplayer_highscore") ||
+        localStorage.getItem("crossteam_clash_singleplayer_highscore") ||
         0;
       setHighScore(parseInt(guestHighScore, 10));
     }
@@ -94,6 +101,7 @@ export default function SinglePlayer({ user, isGuestSession, setUser, onBack }) 
   const handleTimeout = () => {
     if (!isActiveRef.current) return;
 
+    playTimeout();
     setRoundFeedback("TIMEOUT");
     setRevealMode(true);
 
@@ -151,6 +159,8 @@ export default function SinglePlayer({ user, isGuestSession, setUser, onBack }) 
     setStreak(0);
     setIsNewHighScore(false);
     setGameState("PLAYING");
+    setAccumulatedXP(0);
+    setGameOverXPResult(null);
 
     logEvent("SINGLEPLAYER_PLAY", { difficulty: chosenDifficulty }, user);
 
@@ -207,9 +217,16 @@ export default function SinglePlayer({ user, isGuestSession, setUser, onBack }) 
     }, user);
 
     if (isCorrect) {
-      setRoundFeedback("CORRECT");
-
       const nextStreak = streak + 1;
+
+      // Play streak sound at milestones, otherwise normal correct sound
+      if (nextStreak > 0 && nextStreak % 5 === 0) {
+        playStreak();
+      } else {
+        playCorrect();
+      }
+
+      setRoundFeedback("CORRECT");
       setStreak(nextStreak);
       if (nextStreak > highScore) {
         setHighScore(nextStreak);
@@ -221,9 +238,22 @@ export default function SinglePlayer({ user, isGuestSession, setUser, onBack }) 
         setLives((prev) => Math.min(3, prev + 1));
       }
 
+      // Accumulate XP for authenticated users
+      if (!isGuestSession && user) {
+        const earned = calculateXP({
+          source: "singleplayer",
+          difficulty,
+          timeRemaining: timerSeconds,
+          maxTime: 15,
+          streak: nextStreak,
+        });
+        setAccumulatedXP((prev) => prev + earned);
+      }
+
       if (feedbackTimeoutRef.current) clearTimeout(feedbackTimeoutRef.current);
       feedbackTimeoutRef.current = setTimeout(() => fetchNextQuestion(), 3000);
     } else {
+      playWrong();
       setRoundFeedback("INCORRECT");
       const nextLives = lives - 1;
       setLives(nextLives);
@@ -271,11 +301,37 @@ export default function SinglePlayer({ user, isGuestSession, setUser, onBack }) 
         console.error("Failed to save highscore to database:", err);
       }
     } else {
-      const key = `crossteam_singleplayer_highscore_${difficulty}`;
+      const key = `crossteam_clash_singleplayer_highscore_${difficulty}`;
       const currentLocal = localStorage.getItem(key);
       const currentHighScore = currentLocal ? parseInt(currentLocal, 10) : 0;
       if (finalScore > currentHighScore) {
         localStorage.setItem(key, finalScore.toString());
+      }
+    }
+
+    // Now, award the accumulated XP!
+    if (!isGuestSession && user && accumulatedXP > 0) {
+      try {
+        const result = await awardXP(accumulatedXP, "singleplayer");
+        if (result && isActiveRef.current) {
+          // Update user level/XP in parent state
+          if (setUser) {
+            setUser((prev) => prev ? { ...prev, xp: result.newXP, level: result.newLevel } : null);
+          }
+          if (result.leveledUp) {
+            playLevelUp();
+          }
+          setGameOverXPResult({
+            xpAwarded: accumulatedXP,
+            oldXP: result.newXP - accumulatedXP,
+            newXP: result.newXP,
+            oldLevel: Math.floor((result.newXP - accumulatedXP) / 100) + 1,
+            newLevel: result.newLevel,
+            leveledUp: result.leveledUp
+          });
+        }
+      } catch (err) {
+        console.error("Failed to award XP:", err);
       }
     }
   };
@@ -309,6 +365,9 @@ export default function SinglePlayer({ user, isGuestSession, setUser, onBack }) 
 
   return (
     <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-4 sm:py-8 flex flex-col justify-center relative z-20">
+
+
+
       {/* 1. DIFFICULTY SELECT SCREEN */}
       {gameState === "MODE_SELECT" && (
         <div className="glass-panel p-8 sm:p-12 rounded-3xl border border-brand-primary/30 flex flex-col gap-8 shadow-2xl relative animate-scale-in text-center">
@@ -686,6 +745,46 @@ export default function SinglePlayer({ user, isGuestSession, setUser, onBack }) 
               <div className="bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 font-black px-4 py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 shadow-[0_0_15px_rgba(16,185,129,0.1)] animate-bounce mt-1.5 uppercase tracking-wide">
                 <Sparkles className="w-4 h-4 fill-emerald-500 text-emerald-400" />{" "}
                 New High Score!
+              </div>
+            )}
+
+            {/* XP Gained & Progress Bar */}
+            {!isGuestSession && user && gameOverXPResult && (
+              <div className="w-full bg-brand-dark/40 border border-brand-border/30 p-5 rounded-2xl flex flex-col gap-3 mt-4 text-left animate-scale-in">
+                <div className="flex justify-between items-center">
+                  <span className="text-[10px] uppercase font-black tracking-widest text-brand-textMuted flex items-center gap-1">
+                    <Sparkles className="w-3.5 h-3.5 text-emerald-400 fill-emerald-400" />
+                    XP Earned This Run
+                  </span>
+                  <span className="text-sm font-black text-emerald-450">
+                    +{gameOverXPResult.xpAwarded} XP
+                  </span>
+                </div>
+
+                {/* Level indicators */}
+                <div className="flex justify-between items-center text-xs font-bold text-brand-light mt-1">
+                  <span>Level {gameOverXPResult.oldLevel}</span>
+                  {gameOverXPResult.leveledUp && (
+                    <span className="text-amber-400 animate-bounce flex items-center gap-1">
+                      🎉 LEVEL UP! → Level {gameOverXPResult.newLevel}
+                    </span>
+                  )}
+                  <span>Level {gameOverXPResult.leveledUp ? gameOverXPResult.newLevel : gameOverXPResult.oldLevel + 1}</span>
+                </div>
+
+                {/* Progress Bar Container */}
+                <div className="w-full bg-brand-dark/60 h-3 rounded-full overflow-hidden border border-brand-border/40 p-0.5 relative">
+                  <div
+                    className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full transition-all duration-1000 shadow-[0_0_12px_rgba(16,185,129,0.3)]"
+                    style={{
+                      width: `${gameOverXPResult.newXP % 100}%`
+                    }}
+                  />
+                </div>
+                
+                <p className="text-[9px] text-brand-textMuted font-bold text-center mt-0.5">
+                  {gameOverXPResult.newXP % 100}/100 XP to next level
+                </p>
               </div>
             )}
           </div>
