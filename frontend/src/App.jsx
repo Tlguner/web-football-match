@@ -146,7 +146,7 @@ export default function App() {
     localStorage.setItem("crossteam_cookies_accepted", "true");
     setShowCookieBanner(false);
     if (window.posthog && typeof window.posthog.init === "function") {
-      window.posthog.init('phc_L4W7a79xQ3lWb7fXjHlP8yNz9vR5xQ', {
+      window.posthog.init('phc_ovwqcBpEruZLKkJ8LHMSWyZ8S5YoypRojodazUzVZ6bo', {
         api_host: 'https://eu.i.posthog.com',
         persistence: 'localStorage',
         autocapture: false,
