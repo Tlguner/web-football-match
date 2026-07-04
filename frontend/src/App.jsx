@@ -135,16 +135,40 @@ export default function App() {
     }
   }, [authLoading, user, isGuestSession]);
 
+  const loadGoogleAnalytics = () => {
+    if (window.gtag) return; // Prevent double load
+    
+    const script = document.createElement("script");
+    script.src = "https://www.googletagmanager.com/gtag/js?id=G-GD18Q3LCY8";
+    script.async = true;
+    document.head.appendChild(script);
+
+    script.onload = () => {
+      window.dataLayer = window.dataLayer || [];
+      function gtag() { window.dataLayer.push(arguments); }
+      window.gtag = gtag;
+      gtag('js', new Date());
+      gtag('config', 'G-GD18Q3LCY8', {
+        anonymize_ip: true, // KVKK/GDPR IP anonymization
+        cookie_flags: 'SameSite=None;Secure'
+      });
+    };
+  };
+
   useEffect(() => {
     const accepted = localStorage.getItem("crossteam_cookies_accepted");
     if (!accepted) {
       setShowCookieBanner(true);
+    } else if (accepted === "true") {
+      loadGoogleAnalytics();
     }
   }, []);
 
   const handleAcceptCookies = () => {
     localStorage.setItem("crossteam_cookies_accepted", "true");
     setShowCookieBanner(false);
+    
+    // 1. Initialize PostHog
     if (window.posthog && typeof window.posthog.init === "function") {
       window.posthog.init('phc_ovwqcBpEruZLKkJ8LHMSWyZ8S5YoypRojodazUzVZ6bo', {
         api_host: 'https://eu.i.posthog.com',
@@ -153,6 +177,9 @@ export default function App() {
         capture_pageview: true
       });
     }
+
+    // 2. Initialize Google Analytics
+    loadGoogleAnalytics();
   };
 
   const handleRejectCookies = () => {

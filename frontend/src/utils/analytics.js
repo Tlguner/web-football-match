@@ -44,6 +44,16 @@ export async function logEvent(eventType, eventData = {}, user = null) {
       });
     }
 
+    // 2. Log to Google Analytics if available
+    if (typeof window.gtag === "function") {
+      window.gtag('event', eventType, {
+        session_id: sessionId,
+        user_id: user ? user.id.toString() : null,
+        username: user ? user.username : null,
+        ...eventData
+      });
+    }
+
     // 2. Keep the fire-and-forget call to Express API (Express will just return 200 OK without inserting to DB)
     const payload = {
       sessionId,
