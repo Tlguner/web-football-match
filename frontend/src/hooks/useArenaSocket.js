@@ -84,7 +84,15 @@ export default function useArenaSocket() {
           setUser(userData);
           setScreen("MENU");
         } else {
-          setScreen("AUTH");
+          // If no auth token, check if there is an active guest session in sessionStorage
+          const savedGuest = sessionStorage.getItem("crossteam_clash_guest_name");
+          if (savedGuest) {
+            setIsGuestSession(true);
+            setSelfName(savedGuest);
+            setScreen("MENU");
+          } else {
+            setScreen("AUTH");
+          }
         }
       } catch (err) {
         console.error("[Auth] Error checking auth status:", err);
@@ -454,6 +462,7 @@ export default function useArenaSocket() {
     setUser(null);
     setIsGuestSession(true);
     setSelfName(nickname);
+    sessionStorage.setItem("crossteam_clash_guest_name", nickname);
     setScreen("MENU");
   };
 
@@ -462,6 +471,7 @@ export default function useArenaSocket() {
       await fetch("/api/auth/logout", { method: "POST" });
       setUser(null);
       setIsGuestSession(false);
+      sessionStorage.removeItem("crossteam_clash_guest_name");
       setScreen("AUTH");
       // Reset all game boards
       setMatchWinner(null);
