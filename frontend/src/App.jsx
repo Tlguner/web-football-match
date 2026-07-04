@@ -804,7 +804,7 @@ export default function App() {
       <footer className="border-t border-brand-border/30 bg-brand-dark/20 text-center py-6 text-xs text-brand-textMuted mt-auto relative z-30">
         <div className="max-w-5xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-4">
           <p>
-            © 2026 CrossTeam Clash. Rebuilt to Premium Beta with React + PostgreSQL (Supabase).
+            © 2026 CrossTeam Clash. Rebuilt to Production v1.0.0 with React + PostgreSQL (Supabase).
           </p>
           <div className="flex gap-4 sm:gap-6 font-bold uppercase tracking-wider text-[10px]">
             <button

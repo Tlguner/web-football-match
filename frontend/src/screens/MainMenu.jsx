@@ -167,7 +167,7 @@ export default function MainMenu({
           <div className="flex flex-col gap-3 relative z-10">
             <div className="flex items-center gap-2">
               <span className="bg-brand-primary/15 text-brand-primary px-3 py-1 rounded-full text-xs font-black uppercase tracking-widest border border-brand-primary/20 animate-pulse">
-                Live Server Beta
+                Live Server v1.0.0
               </span>
               {onlineCount !== undefined && (
                 <span className="text-xs text-brand-accent font-extrabold uppercase tracking-wider flex items-center gap-1">
@@ -570,7 +570,7 @@ export default function MainMenu({
 
       {/* ─── SYSTEM STATUS & CONNECTIVITY ───────────────────────────────────── */}
       <div className="flex justify-between items-center text-[9px] text-brand-textMuted uppercase font-bold tracking-widest px-2 mt-4 border-t border-brand-border/20 pt-4">
-        <span>© 2026 CrossTeam Clash Beta Portal</span>
+        <span>© 2026 CrossTeam Clash Portal</span>
         <span className="flex items-center gap-1.5 text-brand-textMuted">
           <RefreshCw className="w-3 h-3 animate-spin-slow" /> Active Matchmaking Server Connected
         </span>
