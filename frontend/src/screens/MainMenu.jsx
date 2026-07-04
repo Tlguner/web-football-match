@@ -569,8 +569,7 @@ export default function MainMenu({
       </div>
 
       {/* ─── SYSTEM STATUS & CONNECTIVITY ───────────────────────────────────── */}
-      <div className="flex justify-between items-center text-[9px] text-brand-textMuted uppercase font-bold tracking-widest px-2 mt-4 border-t border-brand-border/20 pt-4">
-        <span>© 2026 CrossTeam Clash Portal</span>
+      <div className="flex justify-end items-center text-[9px] text-brand-textMuted uppercase font-bold tracking-widest px-2 mt-4 border-t border-brand-border/20 pt-4">
         <span className="flex items-center gap-1.5 text-brand-textMuted">
           <RefreshCw className="w-3 h-3 animate-spin-slow" /> Active Matchmaking Server Connected
         </span>

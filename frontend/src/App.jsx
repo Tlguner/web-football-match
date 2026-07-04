@@ -596,7 +596,7 @@ export default function App() {
           </div>
           <div>
             <h1 className="font-extrabold text-sm sm:text-xl tracking-wider uppercase text-brand-light flex items-center gap-1">
-              Pitch<span className="text-brand-secondary">Connect</span>
+              CrossTeam<span className="text-brand-secondary">Clash</span>
             </h1>
             <p className="text-[10px] text-brand-textMuted uppercase font-bold tracking-widest mt-0.5 sm:block hidden">
               Football Grid Arena
@@ -804,7 +804,7 @@ export default function App() {
       <footer className="border-t border-brand-border/30 bg-brand-dark/20 text-center py-6 text-xs text-brand-textMuted mt-auto relative z-30">
         <div className="max-w-5xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-4">
           <p>
-            © 2026 CrossTeam Clash. Rebuilt to Production v1.0.0 with React + PostgreSQL (Supabase).
+            © 2026 CrossTeam Clash. Production v1.0.0
           </p>
           <div className="flex gap-4 sm:gap-6 font-bold uppercase tracking-wider text-[10px]">
             <button
