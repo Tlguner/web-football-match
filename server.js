@@ -92,7 +92,7 @@ const io = new Server(server, {
         "http://192.168",
       ];
 
-      const isAllowed = allowedOrigins.some((o) => origin.startsWith(o));
+      const isAllowed = allowedOrigins.some((o) => origin.startsWith(o)) || origin.endsWith(".onrender.com");
       if (isAllowed) {
         callback(null, true);
       } else {

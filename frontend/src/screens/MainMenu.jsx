@@ -169,7 +169,7 @@ export default function MainMenu({
               <span className="bg-brand-primary/15 text-brand-primary px-3 py-1 rounded-full text-xs font-black uppercase tracking-widest border border-brand-primary/20 animate-pulse">
                 Live Server v1.0.0
               </span>
-              {onlineCount !== undefined && (
+              {onlineCount !== undefined && user?.is_admin === 1 && (
                 <span className="text-xs text-brand-accent font-extrabold uppercase tracking-wider flex items-center gap-1">
                   🟢 {onlineCount} Players Online
                 </span>
