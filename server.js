@@ -2042,8 +2042,14 @@ async function executeBotGuess(room, guess) {
   }
 }
 
+// Catch-all wildcard route for SPA client-side routing (React Router fallback)
+app.get("*", (req, res) => {
+  res.sendFile(path.join(__dirname, "public", "index.html"));
+});
+
 // Start HTTP server
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
   console.log(`Server listening on http://localhost:${PORT}`);
 });
+
