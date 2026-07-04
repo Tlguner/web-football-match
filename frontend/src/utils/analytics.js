@@ -24,6 +24,27 @@ export function getSessionId() {
 export async function logEvent(eventType, eventData = {}, user = null) {
   try {
     const sessionId = getSessionId();
+
+    // 1. Log to PostHog if initialized and accepted by user
+    if (window.posthog) {
+      if (user) {
+        // Associate actions with the logged-in user securely (Identify)
+        window.posthog.identify(user.id.toString(), {
+          username: user.username,
+          mmr: user.mmr,
+          wins: user.wins,
+          losses: user.losses
+        });
+      }
+
+      // Track custom event in PostHog
+      window.posthog.capture(eventType, {
+        session_id: sessionId,
+        ...eventData
+      });
+    }
+
+    // 2. Keep the fire-and-forget call to Express API (Express will just return 200 OK without inserting to DB)
     const payload = {
       sessionId,
       userId: user ? user.id : null,
@@ -32,18 +53,15 @@ export async function logEvent(eventType, eventData = {}, user = null) {
       eventData
     };
 
-    // Fire-and-forget logging. Failures are caught and silenced to not impact gameplay.
     fetch("/api/analytics/log", {
       method: "POST",
       headers: {
         "Content-Type": "application/json"
       },
       body: JSON.stringify(payload)
-    }).catch(err => {
-      console.warn("Analytics telemetry failed to log:", err.message);
-    });
+    }).catch(() => {});
+
   } catch (err) {
-    // Fail silently in production
-    console.warn("Analytics failed:", err);
+    console.warn("Analytics telemetry failed:", err);
   }
 }

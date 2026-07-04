@@ -16,19 +16,11 @@ router.post("/log", async (req, res) => {
   }
 
   try {
-    const database = await db.getDB();
-    const dataString = eventData ? JSON.stringify(eventData) : null;
-
-    await database.run(
-      `INSERT INTO analytics_events (session_id, user_id, username, event_type, event_data)
-       VALUES (?, ?, ?, ?, ?)`,
-      [sessionId, userId || null, username || null, eventType, dataString]
-    );
-
-    return res.status(201).json({ success: true });
+    // Disabled DB logging to prevent PostgreSQL storage bloat (migrating to PostHog)
+    return res.status(201).json({ success: true, message: "Telemetry received" });
   } catch (err) {
     console.error("Error logging telemetry event:", err);
-    return res.status(500).json({ error: "Database logging failed" });
+    return res.status(500).json({ error: "Telemetry processing failed" });
   }
 });
 
