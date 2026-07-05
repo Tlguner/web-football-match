@@ -37,7 +37,7 @@ function recordRecentPlayer(difficulty, playerId) {
 }
 
 // Core helper to generate a question directly from database queries
-async function generateQuestionFromDB(difficulty) {
+async function generateQuestionFromDB(difficulty, excludedPlayerIds = []) {
   const database = await db.getDB();
   let playerId;
   let team1Id;
@@ -412,7 +412,7 @@ async function generateQuestionFromDB(difficulty) {
 
   // Form options (1 correct answer + 3 distractors)
   let correctAnswer;
-  const excPlayers = recentPlayerIds[difficulty] || [];
+  const excPlayers = (recentPlayerIds[difficulty] || []).concat(excludedPlayerIds);
   let availableCommon = eligibleCommon.filter(p => !excPlayers.includes(p.id));
   if (availableCommon.length === 0) {
     availableCommon = eligibleCommon;
@@ -641,8 +641,12 @@ router.get('/daily', async (req, res) => {
     }
 
     // Otherwise, generate a new challenge for today
-    // We generate a 'normal' difficulty question for the Daily Challenge
-    const question = await generateQuestionFromDB('normal');
+    // Fetch player_id of the last 30 daily challenges to avoid duplicates
+    const recentDailies = await database.all('SELECT player_id FROM daily_challenges ORDER BY date DESC LIMIT 30');
+    const excludedPlayerIds = recentDailies.map(row => row.player_id).filter(id => id != null);
+
+    // We generate a 'normal' difficulty question for the Daily Challenge, excluding recent ones
+    const question = await generateQuestionFromDB('normal', excludedPlayerIds);
     if (!question) {
       return res.status(500).json({ error: "Failed to generate daily challenge." });
     }
