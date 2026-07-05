@@ -118,7 +118,7 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
         {
           theme: "outline",
           size: "large",
-          width: "100%",
+          width: 320,
           text: "signin_with",
           shape: "pill",
         },
