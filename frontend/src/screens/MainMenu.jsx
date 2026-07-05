@@ -152,12 +152,13 @@ export default function MainMenu({
   // Singleplayer highscore
   let spHighscore = 0;
   if (isGuestSession) {
+    const name = selfName || "anonymous_guest";
     const difficulties = ["easy", "medium", "hard", "famous", "elite"];
     const scores = difficulties.map(diff => {
-      const val = localStorage.getItem(`crossteam_clash_singleplayer_highscore_${diff}`);
+      const val = localStorage.getItem(`crossteam_clash_singleplayer_highscore_${diff}_guest_${name}`);
       return val ? parseInt(val, 10) : 0;
     });
-    const fallback = localStorage.getItem("crossteam_clash_singleplayer_highscore");
+    const fallback = localStorage.getItem(`crossteam_clash_singleplayer_highscore_guest_${name}`);
     const fallbackVal = fallback ? parseInt(fallback, 10) : 0;
     spHighscore = Math.max(...scores, fallbackVal);
   } else {
