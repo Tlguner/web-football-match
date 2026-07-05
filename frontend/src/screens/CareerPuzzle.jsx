@@ -61,7 +61,14 @@ export default function CareerPuzzle({ user, isGuestSession, selfName, setUser, 
       if (timerRef.current) clearInterval(timerRef.current);
       if (autoNextTimeoutRef.current) clearTimeout(autoNextTimeoutRef.current);
     };
-  }, [user, isGuestSession, selfName]);
+  }, []);
+
+  // Sync bestStreak if user data loads later
+  useEffect(() => {
+    if (!isGuestSession && user && user.puzzle_best_streak !== undefined) {
+      setBestStreak(user.puzzle_best_streak);
+    }
+  }, [user, isGuestSession]);
 
   // Timer loop
   useEffect(() => {
