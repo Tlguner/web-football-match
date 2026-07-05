@@ -20,7 +20,7 @@ import { logEvent } from "../utils/analytics";
 import { playCorrect, playWrong, playTimeout, playLevelUp } from "../utils/sounds";
 import { calculateXP, awardXP } from "../utils/xp";
 
-export default function DailyChallenge({ user, isGuestSession, onBack }) {
+export default function DailyChallenge({ user, isGuestSession, selfName, onBack }) {
   const [gameStatus, setGameStatus] = useState("LOADING"); // 'LOADING', 'READY', 'PLAYING', 'COMPLETED'
   const [challengeData, setChallengeData] = useState(null);
   const [timerSeconds, setTimerSeconds] = useState(30);
@@ -28,6 +28,25 @@ export default function DailyChallenge({ user, isGuestSession, onBack }) {
   const [revealMode, setRevealMode] = useState(false);
   const [attemptResult, setAttemptResult] = useState(null); // 'CORRECT', 'INCORRECT', 'TIMEOUT'
   const [secondsSpent, setSecondsSpent] = useState(0);
+
+  // Helper to generate isolated localStorage key per user/guest session
+  const getDailyStorageKey = (dateStr) => {
+    if (isGuestSession) {
+      const name = selfName || "anonymous_guest";
+      return `crossteam_daily_challenge_${dateStr}_guest_${name}`;
+    }
+    const userId = user?.id || "anonymous_user";
+    return `crossteam_daily_challenge_${dateStr}_user_${userId}`;
+  };
+
+  const getStatsKey = () => {
+    if (isGuestSession) {
+      const name = selfName || "anonymous_guest";
+      return `crossteam_clash_daily_stats_guest_${name}`;
+    }
+    const userId = user?.id || "anonymous_user";
+    return `crossteam_clash_daily_stats_user_${userId}`;
+  };
   const [copied, setCopied] = useState(false);
   const [dailyXPResult, setDailyXPResult] = useState(null); // { xpAwarded, oldXP, newXP, oldLevel, newLevel, leveledUp }
 
@@ -64,7 +83,7 @@ export default function DailyChallenge({ user, isGuestSession, onBack }) {
         setChallengeData(data);
         
         // Check if user already played today's challenge
-        const localStatus = localStorage.getItem(`crossteam_daily_challenge_${data.date}`);
+        const localStatus = localStorage.getItem(getDailyStorageKey(data.date));
         if (localStatus) {
           const parsed = JSON.parse(localStatus);
           setAttemptResult(parsed.result);
@@ -193,7 +212,7 @@ export default function DailyChallenge({ user, isGuestSession, onBack }) {
       date: challengeData.date
     };
 
-    localStorage.setItem(`crossteam_daily_challenge_${challengeData.date}`, JSON.stringify(record));
+    localStorage.setItem(getDailyStorageKey(challengeData.date), JSON.stringify(record));
     
     // Update daily stats/streaks
     updateDailyStats(result === "CORRECT");
@@ -214,7 +233,7 @@ export default function DailyChallenge({ user, isGuestSession, onBack }) {
 
   // Update streaks in localStorage
   const updateDailyStats = (isWon) => {
-    const statsKey = "crossteam_clash_daily_stats";
+    const statsKey = getStatsKey();
     let stats = {
       played: 0,
       won: 0,
@@ -255,7 +274,7 @@ export default function DailyChallenge({ user, isGuestSession, onBack }) {
 
   const getStats = () => {
     const defaultStats = { played: 0, won: 0, currentStreak: 0, maxStreak: 0 };
-    const saved = localStorage.getItem("crossteam_clash_daily_stats");
+    const saved = localStorage.getItem(getStatsKey());
     if (saved) {
       try { return JSON.parse(saved); } catch (e) {}
     }

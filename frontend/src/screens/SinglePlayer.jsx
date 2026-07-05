@@ -295,6 +295,13 @@ export default function SinglePlayer({ user, isGuestSession, setUser, onBack }) 
           // Update user state if a new high score was reached
           if (data.newHighScore && setUser) {
             setUser(prev => prev ? { ...prev, singleplayer_highscore: finalScore } : null);
+            // Securely force sync user profile from server
+            fetch("/api/auth/me")
+              .then(res => res.ok ? res.json() : null)
+              .then(freshUser => {
+                if (freshUser && setUser) setUser(freshUser);
+              })
+              .catch(err => console.warn("Failed to sync user stats after highscore:", err));
           }
         }
       } catch (err) {

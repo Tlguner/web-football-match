@@ -33,6 +33,7 @@ const getAvatarColor = (name) => {
 };
 
 export default function LeaderboardScreen({ onBack }) {
+  const [activeTab, setActiveTab] = useState("ranked"); // 'ranked' or 'singleplayer'
   const [rankings, setRankings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -41,7 +42,7 @@ export default function LeaderboardScreen({ onBack }) {
     setLoading(true);
     setError("");
     try {
-      const response = await fetch("/api/auth/leaderboard");
+      const response = await fetch(`/api/auth/leaderboard?type=${activeTab}`);
       if (!response.ok) {
         throw new Error("Failed to load leaderboard.");
       }
@@ -56,7 +57,7 @@ export default function LeaderboardScreen({ onBack }) {
 
   useEffect(() => {
     fetchLeaderboard();
-  }, []);
+  }, [activeTab]);
 
   return (
     <div className="flex-1 w-full max-w-4xl mx-auto flex flex-col justify-center py-6 px-4 md:px-8 relative z-20 animate-scale-in">
@@ -90,8 +91,32 @@ export default function LeaderboardScreen({ onBack }) {
             ARENA LEADERBOARD
           </h2>
           <p className="text-brand-textMuted/80 text-xs font-semibold uppercase tracking-wider">
-            Top 10 Players by Ranked MMR
+            {activeTab === "ranked" ? "Top 10 Players by Ranked MMR" : "Top 10 Players by Singleplayer High Score"}
           </p>
+        </div>
+
+        {/* Dynamic Tab Switcher */}
+        <div className="flex gap-2 p-1.5 bg-brand-dark/85 rounded-2xl border border-brand-border/30 w-full sm:w-max mx-auto relative z-10">
+          <button
+            onClick={() => setActiveTab("ranked")}
+            className={`flex-1 sm:flex-initial px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all duration-300 cursor-pointer ${
+              activeTab === "ranked"
+                ? "bg-brand-primary text-white shadow-lg shadow-brand-primary/20"
+                : "text-brand-textMuted hover:text-brand-light"
+            }`}
+          >
+            Ranked (MMR)
+          </button>
+          <button
+            onClick={() => setActiveTab("singleplayer")}
+            className={`flex-1 sm:flex-initial px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all duration-300 cursor-pointer ${
+              activeTab === "singleplayer"
+                ? "bg-brand-primary text-white shadow-lg shadow-brand-primary/20"
+                : "text-brand-textMuted hover:text-brand-light"
+            }`}
+          >
+            Singleplayer Highs
+          </button>
         </div>
 
         {/* Alerts */}
@@ -112,7 +137,11 @@ export default function LeaderboardScreen({ onBack }) {
           <div className="flex flex-col items-center justify-center py-16 text-center gap-2">
             <span className="text-3xl">👥</span>
             <p className="text-sm font-extrabold text-brand-light">No Registered Players Yet</p>
-            <p className="text-xs text-brand-textMuted">Sign up and win ranked matches to claim the leaderboard first!</p>
+            <p className="text-xs text-brand-textMuted">
+              {activeTab === "ranked" 
+                ? "Sign up and win ranked matches to claim the leaderboard first!"
+                : "Play singleplayer mode and achieve a high score to claim this leaderboard!"}
+            </p>
           </div>
         ) : (
           <div className="overflow-x-auto w-full">
@@ -121,10 +150,20 @@ export default function LeaderboardScreen({ onBack }) {
                 <tr className="border-b border-brand-border/20 pb-2 text-[10px] text-brand-textMuted uppercase font-extrabold tracking-wider">
                   <th className="py-3 px-2 text-center w-14">Rank</th>
                   <th className="py-3 px-3">Player</th>
-                  <th className="py-3 px-3 text-center">MMR Rating</th>
-                  <th className="py-3 px-3 text-center">Tier</th>
-                  <th className="py-3 px-3 text-center">Matches (W/L)</th>
-                  <th className="py-3 px-3 text-center w-24">Win %</th>
+                  {activeTab === "ranked" ? (
+                    <>
+                      <th className="py-3 px-3 text-center">MMR Rating</th>
+                      <th className="py-3 px-3 text-center">Tier</th>
+                      <th className="py-3 px-3 text-center">Matches (W/L)</th>
+                      <th className="py-3 px-3 text-center w-24">Win %</th>
+                    </>
+                  ) : (
+                    <>
+                      <th className="py-3 px-3 text-center">High Score</th>
+                      <th className="py-3 px-3 text-center">Total Wins</th>
+                      <th className="py-3 px-3 text-center">Total Losses</th>
+                    </>
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -177,33 +216,49 @@ export default function LeaderboardScreen({ onBack }) {
                           <span className="truncate max-w-[140px] text-sm text-brand-light">{player.username}</span>
                         </div>
                       </td>
-                      <td className="py-3.5 px-3 text-center font-mono font-black text-brand-secondary">
-                        {player.mmr}
-                      </td>
-                      <td className="py-3.5 px-3 text-center text-xs uppercase tracking-wide font-black text-brand-primary">
-                        {player.league || "Bronze V"}
-                      </td>
-                      <td className="py-3.5 px-3 text-center text-xs text-brand-textMuted">
-                        <div className="flex flex-col items-center">
-                          <span className="font-extrabold text-brand-light">{totalGames} Matches</span>
-                          <span className="text-[10px] text-brand-textMuted/80">
-                            {player.wins || 0}W / {player.losses || 0}L
-                          </span>
-                        </div>
-                      </td>
-                      <td className="py-3.5 px-3 text-center font-mono font-extrabold text-sm">
-                        <div className="flex flex-col items-center">
-                          <span className={winRate >= 50 ? "text-brand-primary font-black" : "text-brand-textMuted"}>
-                            {winRate}%
-                          </span>
-                          <div className="w-12 h-1 bg-brand-dark/85 rounded-full mt-1 overflow-hidden border border-brand-border/30">
-                            <div
-                              className={`h-full ${winRate >= 50 ? "bg-emerald-500" : "bg-brand-textMuted/45"}`}
-                              style={{ width: `${winRate}%` }}
-                            />
-                          </div>
-                        </div>
-                      </td>
+                      {activeTab === "ranked" ? (
+                        <>
+                          <td className="py-3.5 px-3 text-center font-mono font-black text-brand-secondary">
+                            {player.mmr}
+                          </td>
+                          <td className="py-3.5 px-3 text-center text-xs uppercase tracking-wide font-black text-brand-primary">
+                            {player.league || "Bronze V"}
+                          </td>
+                          <td className="py-3.5 px-3 text-center text-xs text-brand-textMuted">
+                            <div className="flex flex-col items-center">
+                              <span className="font-extrabold text-brand-light">{totalGames} Matches</span>
+                              <span className="text-[10px] text-brand-textMuted/80">
+                                {player.wins || 0}W / {player.losses || 0}L
+                              </span>
+                            </div>
+                          </td>
+                          <td className="py-3.5 px-3 text-center font-mono font-extrabold text-sm">
+                            <div className="flex flex-col items-center">
+                              <span className={winRate >= 50 ? "text-brand-primary font-black" : "text-brand-textMuted"}>
+                                {winRate}%
+                              </span>
+                              <div className="w-12 h-1 bg-brand-dark/85 rounded-full mt-1 overflow-hidden border border-brand-border/30">
+                                <div
+                                  className={`h-full ${winRate >= 50 ? "bg-emerald-500" : "bg-brand-textMuted/45"}`}
+                                  style={{ width: `${winRate}%` }}
+                                />
+                              </div>
+                            </div>
+                          </td>
+                        </>
+                      ) : (
+                        <>
+                          <td className="py-3.5 px-3 text-center font-mono font-black text-brand-secondary text-sm">
+                            🏆 {player.singleplayer_highscore || 0} pts
+                          </td>
+                          <td className="py-3.5 px-3 text-center font-mono text-xs text-emerald-400 font-extrabold">
+                            {player.wins || 0} Wins
+                          </td>
+                          <td className="py-3.5 px-3 text-center font-mono text-xs text-rose-450 font-extrabold">
+                            {player.losses || 0} Losses
+                          </td>
+                        </>
+                      )}
                     </tr>
                   );
                 })}

@@ -586,19 +586,22 @@ let leaderboardCacheTime = 0;
  * Caches database queries for 30 seconds in memory to reduce server stress.
  */
 router.get("/leaderboard", async (req, res) => {
-  const now = Date.now();
-  if (cachedLeaderboard && (now - leaderboardCacheTime < 30 * 1000)) {
-    return res.json(cachedLeaderboard);
-  }
+  const type = req.query.type || "ranked"; // 'ranked' or 'singleplayer'
 
   try {
     const database = await db.getDB();
-    const rows = await database.all(
-      "SELECT username, mmr, league, wins, losses FROM users ORDER BY mmr DESC LIMIT 10"
-    );
-    cachedLeaderboard = rows;
-    leaderboardCacheTime = now;
-    return res.json(rows);
+    if (type === "singleplayer") {
+      const rows = await database.all(
+        "SELECT username, singleplayer_highscore, wins, losses FROM users ORDER BY singleplayer_highscore DESC LIMIT 10"
+      );
+      return res.json(rows);
+    } else {
+      // Default: ranked MMR leaderboard
+      const rows = await database.all(
+        "SELECT username, mmr, league, wins, losses FROM users ORDER BY mmr DESC LIMIT 10"
+      );
+      return res.json(rows);
+    }
   } catch (err) {
     console.error("[Leaderboard] Error fetching rankings:", err);
     return res.status(500).json({ message: "Error loading leaderboard." });
