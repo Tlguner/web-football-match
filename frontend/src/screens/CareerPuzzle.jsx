@@ -192,14 +192,19 @@ export default function CareerPuzzle({ user, isGuestSession, selfName, setUser, 
         
         if (!isGuestSession && user) {
           try {
+            console.log(`[Puzzle] Saving new streak ${nextStreak} to server...`);
             const res = await fetch("/api/game/puzzle/best-streak", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ streak: nextStreak })
             });
+            console.log(`[Puzzle] Server responded with status ${res.status}`);
             if (res.ok) {
+              const data = await res.json();
+              console.log("[Puzzle] Save response data:", data);
               const freshRes = await fetch("/api/auth/me");
               const freshUser = freshRes.ok ? await freshRes.json() : null;
+              console.log("[Puzzle] Synced fresh profile:", freshUser);
               if (freshUser && setUser) {
                 setUser(freshUser);
               }
