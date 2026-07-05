@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   Shield,
   Lock,
@@ -30,6 +30,15 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
   const [loading, setLoading] = useState(false);
   const [otpCountdown, setOtpCountdown] = useState(120);
   const [isOtpExpired, setIsOtpExpired] = useState(false);
+
+  const guestInputRef = useRef(null);
+
+  const generateRandomGuestName = () => {
+    const adjectives = ["Striker", "Midfielder", "Defender", "Winger", "Keeper", "Coach", "Maestro", "Captain", "Legend", "Champ", "Sniper", "Playmaker", "Sweeper", "Scout"];
+    const randomAdj = adjectives[Math.floor(Math.random() * adjectives.length)];
+    const randomNum = Math.floor(100000 + Math.random() * 900000);
+    return `${randomAdj}_${randomNum}`;
+  };
 
   // Capture resetToken dynamically from URL if present (e.g. from reset link)
   useEffect(() => {
@@ -82,7 +91,7 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
     fetchConfig();
   }, []);
 
-  // Load Google GIS Script dynamically when clientId is loaded or tab changes
+  // Load Google GIS Script dynamically when clientId is loaded
   useEffect(() => {
     if (!googleClientId) return;
 
@@ -98,27 +107,69 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
           client_id: googleClientId,
           callback: handleGoogleCredentialResponse,
         });
-
         renderGoogleButton();
       }
     };
 
     return () => {
-      // Safely check if script is parent of body before removing
       if (document.body.contains(script)) {
         document.body.removeChild(script);
       }
     };
+  }, [googleClientId]);
+
+  // Render/Re-render Google button when tab changes, guest mode changes, or window resizes
+  useEffect(() => {
+    if (!googleClientId) return;
+
+    const timer = setTimeout(() => {
+      renderGoogleButton();
+    }, 50);
+
+    let resizeTimer;
+    const handleResize = () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        renderGoogleButton();
+      }, 150);
+    };
+
+    window.addEventListener("resize", handleResize);
+
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("resize", handleResize);
+    };
   }, [googleClientId, activeTab, isGuestMode]);
 
+  // Handle guest name auto-generation and focus when entering Guest Mode
+  useEffect(() => {
+    if (isGuestMode) {
+      setGuestName(generateRandomGuestName());
+      const timer = setTimeout(() => {
+        if (guestInputRef.current) {
+          guestInputRef.current.focus();
+          guestInputRef.current.select();
+        }
+      }, 50);
+      return () => clearTimeout(timer);
+    }
+  }, [isGuestMode]);
+
   const renderGoogleButton = () => {
-    if (window.google && document.getElementById("google-signin-btn")) {
+    const btnElem = document.getElementById("google-signin-btn");
+    if (window.google && btnElem) {
+      btnElem.innerHTML = ""; // Clear existing iframe to avoid duplicates
+      
+      const parentWidth = btnElem.parentElement ? btnElem.parentElement.offsetWidth : 350;
+      const targetWidth = Math.max(200, Math.min(400, parentWidth));
+
       window.google.accounts.id.renderButton(
-        document.getElementById("google-signin-btn"),
+        btnElem,
         {
           theme: "outline",
           size: "large",
-          width: 320,
+          width: targetWidth,
           text: "signin_with",
           shape: "pill",
         },
@@ -441,6 +492,7 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
                 <User className="w-3.5 h-3.5" /> Temporary Guest Username
               </label>
               <input
+                ref={guestInputRef}
                 type="text"
                 value={guestName}
                 onChange={(e) => setGuestName(e.target.value)}
