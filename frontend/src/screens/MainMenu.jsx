@@ -167,7 +167,7 @@ export default function MainMenu({
           <div className="flex flex-col gap-3 relative z-10">
             <div className="flex items-center gap-2">
               <span className="bg-brand-primary/15 text-brand-primary px-3 py-1 rounded-full text-xs font-black uppercase tracking-widest border border-brand-primary/20 animate-pulse">
-                Live Server v1.0.1
+                Live Server v1.0.2
               </span>
               {onlineCount !== undefined && user?.is_admin === 1 && (
                 <span className="text-xs text-brand-accent font-extrabold uppercase tracking-wider flex items-center gap-1">

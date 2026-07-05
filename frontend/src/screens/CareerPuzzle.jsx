@@ -18,7 +18,7 @@ import { logEvent } from "../utils/analytics";
 import { playCorrect, playWrong, playTimeout, playLevelUp } from "../utils/sounds";
 import { awardXP } from "../utils/xp";
 
-export default function CareerPuzzle({ user, isGuestSession, setUser, onBack }) {
+export default function CareerPuzzle({ user, isGuestSession, selfName, setUser, onBack }) {
   const [gameStatus, setGameStatus] = useState("LOADING"); // 'LOADING', 'PLAYING', 'ERROR'
   const [question, setQuestion] = useState(null);
   const [timerSeconds, setTimerSeconds] = useState(30);
@@ -30,25 +30,38 @@ export default function CareerPuzzle({ user, isGuestSession, setUser, onBack }) 
   const [puzzleXPResult, setPuzzleXPResult] = useState(null); // { xpAwarded, oldXP, newXP, oldLevel, newLevel, leveledUp }
   const [showHelpModal, setShowHelpModal] = useState(false);
 
+  const getPuzzleStorageKey = () => {
+    const name = selfName || "anonymous_guest";
+    return `crossteam_clash_puzzle_best_streak_guest_${name}`;
+  };
+
   const timerRef = useRef(null);
   const activeRef = useRef(false);
   const isFetchingRef = useRef(false);
   const optionsRef = useRef(null);
+  const autoNextTimeoutRef = useRef(null);
 
   useEffect(() => {
     activeRef.current = true;
     
-    // Load best streak from localStorage
-    const savedBest = localStorage.getItem("crossteam_clash_puzzle_best_streak") || 0;
-    setBestStreak(parseInt(savedBest, 10));
+    // Load best streak dynamically based on session type
+    let savedBest = 0;
+    if (!isGuestSession && user) {
+      savedBest = user.puzzle_best_streak || 0;
+    } else {
+      const saved = localStorage.getItem(getPuzzleStorageKey()) || 0;
+      savedBest = parseInt(saved, 10);
+    }
+    setBestStreak(savedBest);
 
     fetchNextQuestion();
 
     return () => {
       activeRef.current = false;
       if (timerRef.current) clearInterval(timerRef.current);
+      if (autoNextTimeoutRef.current) clearTimeout(autoNextTimeoutRef.current);
     };
-  }, []);
+  }, [user, isGuestSession, selfName]);
 
   // Timer loop
   useEffect(() => {
@@ -77,6 +90,10 @@ export default function CareerPuzzle({ user, isGuestSession, setUser, onBack }) 
   const fetchNextQuestion = async () => {
     if (!activeRef.current || isFetchingRef.current) return;
     isFetchingRef.current = true;
+
+    if (autoNextTimeoutRef.current) {
+      clearTimeout(autoNextTimeoutRef.current);
+    }
 
     setGameStatus("LOADING");
     setSelectedOptionId(null);
@@ -147,6 +164,13 @@ export default function CareerPuzzle({ user, isGuestSession, setUser, onBack }) 
           }
         });
       }
+
+      // UX Improvement: Auto-advance after 3.5 seconds on correct answers
+      autoNextTimeoutRef.current = setTimeout(() => {
+        if (activeRef.current) {
+          fetchNextQuestion();
+        }
+      }, 3500);
     } else {
       playWrong();
     }
@@ -159,13 +183,33 @@ export default function CareerPuzzle({ user, isGuestSession, setUser, onBack }) 
   };
 
   // Update streak logic
-  const updateStreak = (isCorrect) => {
+  const updateStreak = async (isCorrect) => {
     if (isCorrect) {
       const nextStreak = streak + 1;
       setStreak(nextStreak);
       if (nextStreak > bestStreak) {
         setBestStreak(nextStreak);
-        localStorage.setItem("crossteam_clash_puzzle_best_streak", nextStreak.toString());
+        
+        if (!isGuestSession && user) {
+          try {
+            const res = await fetch("/api/game/puzzle/best-streak", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ streak: nextStreak })
+            });
+            if (res.ok) {
+              const freshRes = await fetch("/api/auth/me");
+              const freshUser = freshRes.ok ? await freshRes.json() : null;
+              if (freshUser && setUser) {
+                setUser(freshUser);
+              }
+            }
+          } catch (e) {
+            console.error("Failed to save best streak to DB:", e);
+          }
+        } else {
+          localStorage.setItem(getPuzzleStorageKey(), nextStreak.toString());
+        }
       }
     } else {
       setStreak(0);
@@ -329,6 +373,15 @@ export default function CareerPuzzle({ user, isGuestSession, setUser, onBack }) 
                 )}
               </div>
 
+              {/* Next Puzzle Action Button (Positioned high up for ideal UX) */}
+              <button
+                onClick={fetchNextQuestion}
+                className="w-full py-4 bg-brand-primary text-brand-dark rounded-2xl text-xs font-black uppercase tracking-widest transition-all duration-300 hover:scale-[1.02] active:scale-95 shadow-[0_4px_20px_rgba(16,185,129,0.25)] border-none cursor-pointer flex items-center justify-center gap-1.5"
+              >
+                <RotateCcw className="w-4.5 h-4.5 shrink-0" />
+                {roundFeedback === "CORRECT" ? "Next Puzzle (Auto-advancing...)" : "Next Puzzle"}
+              </button>
+
               {/* XP Progress Bar on Success */}
               {!isGuestSession && user && puzzleXPResult && roundFeedback === "CORRECT" && (
                 <div className="w-full bg-brand-dark/40 border border-brand-border/30 p-5 rounded-2xl flex flex-col gap-3 text-left animate-scale-in">
@@ -416,16 +469,6 @@ export default function CareerPuzzle({ user, isGuestSession, setUser, onBack }) 
             })}
           </div>
 
-          {/* Action button */}
-          {revealMode && (
-            <button
-              onClick={fetchNextQuestion}
-              className="mt-4 w-full sm:w-auto px-10 py-4 bg-brand-primary text-brand-dark rounded-2xl text-xs font-black uppercase tracking-widest transition-all duration-300 hover:scale-105 active:scale-95 shadow-[0_4px_20px_rgba(16,185,129,0.25)] border-none cursor-pointer flex items-center justify-center gap-1.5"
-            >
-              <RotateCcw className="w-4.5 h-4.5 shrink-0" />
-              Next Puzzle
-            </button>
-          )}
         </div>
       )}
 

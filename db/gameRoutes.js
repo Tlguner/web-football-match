@@ -565,6 +565,61 @@ router.post('/singleplayer/highscore', async (req, res) => {
 });
 
 /**
+ * POST /api/game/puzzle/best-streak
+ * Updates the user's best puzzle streak in database if they are logged in.
+ */
+router.post('/puzzle/best-streak', async (req, res) => {
+  const cookieHeader = req.headers.cookie;
+  let token = null;
+
+  if (cookieHeader) {
+    const parsedCookie = cookieHeader
+      .split(';')
+      .map(c => c.trim())
+      .find(c => c.startsWith('token='));
+    if (parsedCookie) {
+      token = parsedCookie.split('=')[1];
+    }
+  }
+
+  const { streak } = req.body;
+  if (streak === undefined || typeof streak !== 'number') {
+    return res.status(400).json({ error: "Streak is required and must be a number." });
+  }
+
+  if (!token) {
+    return res.json({ message: "Guest streak processed.", newRecord: false });
+  }
+
+  try {
+    const { JWT_SECRET } = require('./authMiddleware');
+    const jwt = require('jsonwebtoken');
+    
+    jwt.verify(token, JWT_SECRET, async (err, decodedUser) => {
+      if (err) {
+        return res.json({ message: "Guest streak processed." });
+      }
+
+      const database = await db.getDB();
+      const user = await database.get("SELECT puzzle_best_streak FROM users WHERE id = ?", [decodedUser.id]);
+      
+      if (user) {
+        const currentBest = user.puzzle_best_streak || 0;
+        if (streak > currentBest) {
+          await database.run("UPDATE users SET puzzle_best_streak = ? WHERE id = ?", [streak, decodedUser.id]);
+          console.log(`[Game] User ${decodedUser.username} updated Puzzle Best Streak to ${streak}`);
+          return res.json({ message: "New puzzle best streak saved!", newRecord: true });
+        }
+      }
+      return res.json({ message: "Streak processed.", newRecord: false });
+    });
+  } catch (err) {
+    console.error("Error saving puzzle best streak:", err);
+    return res.status(500).json({ error: "Failed to save puzzle streak." });
+  }
+});
+
+/**
  * GET /api/game/daily
  * Returns the cached daily challenge for today, or generates a new one.
  */

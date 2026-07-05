@@ -61,7 +61,7 @@ export function playCorrect() {
   if (!ctx) return;
 
   const master = ctx.createGain();
-  master.gain.setValueAtTime(0.25, ctx.currentTime);
+  master.gain.setValueAtTime(0.42, ctx.currentTime); // Increased from 0.25
   master.connect(ctx.destination);
 
   const now = ctx.currentTime;
@@ -79,7 +79,7 @@ export function playWrong() {
   if (!ctx) return;
 
   const master = ctx.createGain();
-  master.gain.setValueAtTime(0.2, ctx.currentTime);
+  master.gain.setValueAtTime(0.35, ctx.currentTime); // Increased from 0.2
   master.connect(ctx.destination);
 
   const now = ctx.currentTime;
@@ -96,7 +96,7 @@ export function playTimeout() {
   if (!ctx) return;
 
   const master = ctx.createGain();
-  master.gain.setValueAtTime(0.18, ctx.currentTime);
+  master.gain.setValueAtTime(0.32, ctx.currentTime); // Increased from 0.18
   master.connect(ctx.destination);
 
   const now = ctx.currentTime;
@@ -114,7 +114,7 @@ export function playStreak() {
   if (!ctx) return;
 
   const master = ctx.createGain();
-  master.gain.setValueAtTime(0.22, ctx.currentTime);
+  master.gain.setValueAtTime(0.38, ctx.currentTime); // Increased from 0.22
   master.connect(ctx.destination);
 
   const notes = [392, 440, 494, 523, 587, 659];
@@ -133,7 +133,7 @@ export function playLevelUp() {
   if (!ctx) return;
 
   const master = ctx.createGain();
-  master.gain.setValueAtTime(0.28, ctx.currentTime);
+  master.gain.setValueAtTime(0.48, ctx.currentTime); // Increased from 0.28
   master.connect(ctx.destination);
 
   const now = ctx.currentTime;
