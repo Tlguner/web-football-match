@@ -489,7 +489,15 @@ export default function MainMenu({
 
             <div className="flex flex-col gap-2 relative z-30">
               {(() => {
-                const bestStreak = localStorage.getItem("crossteam_puzzle_best_streak") || 0;
+                let bestStreak = 0;
+                if (!isGuestSession && user) {
+                  bestStreak = user.puzzle_best_streak || 0;
+                } else {
+                  const name = selfName || "anonymous_guest";
+                  const key = `crossteam_clash_puzzle_best_streak_guest_${name}`;
+                  const saved = localStorage.getItem(key) || 0;
+                  bestStreak = parseInt(saved, 10);
+                }
                 return (
                   <div className="bg-violet-500/5 border border-violet-500/20 rounded-xl py-1.5 px-3 flex items-center justify-center gap-1.5">
                     <span className="text-xs uppercase font-black text-brand-textMuted tracking-wider">
