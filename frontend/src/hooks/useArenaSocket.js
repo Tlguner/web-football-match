@@ -148,7 +148,10 @@ export default function useArenaSocket() {
 
     socket.on("playersUpdated", (updatedPlayers) => {
       setPlayers(updatedPlayers);
-      setOnlineCount(updatedPlayers.length);
+    });
+
+    socket.on("globalPlayersUpdated", (globalPlayers) => {
+      setOnlineCount(globalPlayers.length);
     });
 
     socket.on("allPlayers", (list) => {

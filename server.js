@@ -41,6 +41,7 @@ const analyticsRoutes = require("./db/analyticsRoutes");
 const { JWT_SECRET } = require("./db/authMiddleware");
 
 const app = express();
+app.set("trust proxy", 1);
 app.disable("x-powered-by");
 
 // Security Headers Middleware to resolve ZAP scan alerts
@@ -854,7 +855,13 @@ io.on("connection", async (socket) => {
     broadcastRoomPlayers(customRoom);
     io.to(customRoom.id).emit("chatMessage", {
       sender: "System",
-      message: `🏆 Custom Match Started! Mode: ${customRoom.gameMode === "survival" ? `Survival (${customRoom.startingHP || 5000} HP)` : `Classic (${customRoom.targetScore || 3} Goals)`}. Filter: ${customRoom.regionFilter === "all" ? "None" : customRoom.regionFilter.toUpperCase()}. Player Pool: ${customRoom.difficulty || "all"}.`,
+      message: `🏆 Custom Match Started! Mode: ${customRoom.gameMode === "survival" ? `Survival (${customRoom.startingHP || 5000} HP)` : `Classic (${customRoom.targetScore || 3} Goals)`}. Filter: ${
+        (Array.isArray(customRoom.regionFilter) ? customRoom.regionFilter.includes("all") : customRoom.regionFilter === "all")
+          ? "None"
+          : (Array.isArray(customRoom.regionFilter)
+              ? customRoom.regionFilter.map(r => String(r).toUpperCase()).join(", ")
+              : String(customRoom.regionFilter).toUpperCase())
+      }. Player Pool: ${customRoom.difficulty || "all"}.`,
       isSystem: true,
     });
     startLobbyTimer(customRoom);
@@ -1358,7 +1365,7 @@ function broadcastGlobalPlayers() {
     name,
     score: 0,
   }));
-  io.emit("playersUpdated", menuClients);
+  io.emit("globalPlayersUpdated", menuClients);
 }
 
 // Helper: Process room exit for a client

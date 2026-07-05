@@ -178,7 +178,7 @@ export default function MainMenu({
           <div className="flex flex-col gap-3 relative z-10">
             <div className="flex items-center gap-2">
               <span className="bg-brand-primary/15 text-brand-primary px-3 py-1 rounded-full text-xs font-black uppercase tracking-widest border border-brand-primary/20 animate-pulse">
-                Live Server v1.0.3
+                Live Server v1.0.4
               </span>
               {onlineCount !== undefined && user?.is_admin === 1 && (
                 <span className="text-xs text-brand-accent font-extrabold uppercase tracking-wider flex items-center gap-1">
@@ -615,11 +615,11 @@ export default function MainMenu({
       {isCustomModalOpen && (
         <div
           onClick={() => setIsCustomModalOpen(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-brand-dark/80 backdrop-blur-md p-4 animate-fade-in"
+          className="fixed inset-0 z-50 overflow-y-auto bg-brand-dark/80 backdrop-blur-md flex justify-center items-start sm:items-center p-2 sm:p-6 animate-fade-in"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="glass-panel relative p-8 sm:p-10 rounded-3xl border border-brand-primary/30 max-w-lg w-full flex flex-col gap-7 shadow-2xl overflow-y-auto max-h-[90vh] animate-scale-in"
+            className="glass-panel relative p-5 sm:p-10 rounded-3xl border border-brand-primary/30 max-w-lg w-full flex flex-col gap-5 sm:gap-7 shadow-2xl animate-scale-in my-4 sm:my-auto"
           >
             {/* Close button */}
             <button
@@ -969,11 +969,11 @@ export default function MainMenu({
             setIsJoinModalOpen(false);
             setJoinCodeInput("");
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-brand-dark/80 backdrop-blur-md p-4 animate-fade-in"
+          className="fixed inset-0 z-50 overflow-y-auto bg-brand-dark/80 backdrop-blur-md flex justify-center items-start sm:items-center p-2 sm:p-6 animate-fade-in"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="glass-panel relative p-8 rounded-3xl border border-brand-primary/30 max-w-md w-full flex flex-col gap-6 shadow-[0_0_50px_rgba(34,197,94,0.2)] animate-scale-in"
+            className="glass-panel relative p-5 sm:p-8 rounded-3xl border border-brand-primary/30 max-w-md w-full flex flex-col gap-5 sm:gap-6 shadow-[0_0_50px_rgba(34,197,94,0.2)] animate-scale-in my-4 sm:my-auto"
           >
             {/* Close button */}
             <button
