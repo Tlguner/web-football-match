@@ -126,11 +126,15 @@ export default function DailyChallenge({ user, isGuestSession, selfName, onBack 
     };
   }, [gameStatus, revealMode]);
 
-  // Daily countdown timer calculation
+  // Daily countdown timer calculation (aligned to UTC midnight server reset)
   const updateCountdown = () => {
     const now = new Date();
-    const tomorrow = new Date();
-    tomorrow.setHours(24, 0, 0, 0); // Next midnight
+    const tomorrow = new Date(Date.UTC(
+      now.getUTCFullYear(),
+      now.getUTCMonth(),
+      now.getUTCDate() + 1,
+      0, 0, 0, 0
+    ));
 
     const diffMs = tomorrow.getTime() - now.getTime();
     if (diffMs <= 0) {
