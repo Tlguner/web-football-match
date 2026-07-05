@@ -402,18 +402,18 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
   };
 
   return (
-    <div className="flex-1 flex items-center justify-center px-4 py-12 relative z-20">
-      <div className="glass-panel p-8 rounded-3xl max-w-md w-full flex flex-col gap-6 shadow-2xl animate-scale-in relative overflow-hidden">
+    <div className="flex-1 flex items-center justify-center px-4 py-4 sm:py-12 relative z-20">
+      <div className="glass-panel p-5 sm:p-8 rounded-3xl max-w-md w-full flex flex-col gap-4 sm:gap-6 shadow-2xl animate-scale-in relative overflow-hidden">
         {/* Decorative glows */}
         <div className="absolute top-0 right-0 w-32 h-32 bg-brand-primary/5 rounded-full blur-2xl pointer-events-none" />
         <div className="absolute bottom-0 left-0 w-32 h-32 bg-brand-secondary/5 rounded-full blur-2xl pointer-events-none" />
 
         {/* Portal Header */}
-        <div className="text-center flex flex-col items-center gap-2 border-b border-brand-border/40 pb-4">
-          <div className="bg-brand-primary p-3 rounded-2xl text-white shadow-[0_4px_12px_rgba(16,185,129,0.25)] animate-bounce-slow">
-            <Shield className="w-8 h-8 fill-white/10" />
+        <div className="text-center flex flex-col items-center gap-2 border-b border-brand-border/40 pb-3 sm:pb-4">
+          <div className="bg-brand-primary p-2 sm:p-3 rounded-2xl text-white shadow-[0_4px_12px_rgba(16,185,129,0.25)] animate-bounce-slow">
+            <Shield className="w-6 h-6 sm:w-8 sm:h-8 fill-white/10" />
           </div>
-          <h2 className="text-2xl font-black tracking-wide text-brand-secondary uppercase mt-2">
+          <h2 className="text-xl sm:text-2xl font-black tracking-wide text-brand-secondary uppercase mt-1 sm:mt-2">
             CROSSTEAM CLASH
           </h2>
           <p className="text-slate-400 text-xs font-semibold uppercase tracking-wider">
@@ -425,10 +425,10 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
         {isGuestMode ? (
           <form
             onSubmit={handleGuestSubmit}
-            className="flex flex-col gap-4 animate-scale-in"
+            className="flex flex-col gap-3 sm:gap-4 animate-scale-in"
           >
-            <div className="p-3.5 bg-amber-500/10 border border-amber-500/25 text-amber-200 rounded-2xl text-[11px] font-bold leading-relaxed flex gap-2">
-              <span className="text-lg">📢</span>
+            <div className="p-3 bg-amber-500/10 border border-amber-500/25 text-amber-200 rounded-2xl text-[11px] font-bold leading-relaxed flex gap-2">
+              <span className="text-base">📢</span>
               <p>
                 <strong>Guest Mode:</strong> Global MMR progress is **locked**
                 in guest sessions. Register to unlock competitive play and save
@@ -436,7 +436,7 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
               </p>
             </div>
 
-            <div className="flex flex-col gap-1.5 text-left">
+            <div className="flex flex-col gap-1 sm:gap-1.5 text-left">
               <label className="text-[10px] uppercase tracking-wider font-extrabold text-slate-400 flex items-center gap-1">
                 <User className="w-3.5 h-3.5" /> Temporary Guest Username
               </label>
@@ -445,14 +445,14 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
                 value={guestName}
                 onChange={(e) => setGuestName(e.target.value)}
                 placeholder="e.g. Striker_99..."
-                className="w-full bg-brand-dark/60 border border-brand-border text-white rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all placeholder:text-slate-500 font-extrabold"
+                className="w-full bg-brand-dark/60 border border-brand-border text-white rounded-xl px-4 py-2.5 sm:py-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all placeholder:text-slate-500 font-extrabold"
               />
             </div>
 
             <button
               type="submit"
               disabled={!guestName.trim()}
-              className="btn-neon-primary rounded-xl py-3.5 text-xs font-black uppercase tracking-wider mt-2 cursor-pointer flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+              className="btn-neon-primary rounded-xl py-2.5 sm:py-3.5 text-xs font-black uppercase tracking-wider mt-1 sm:mt-2 cursor-pointer flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <PlayCircle className="w-4.5 h-4.5" /> Join Arena
             </button>
@@ -475,7 +475,7 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
           <>
             {/* Standard login / register switches */}
             {(activeTab === "login" || activeTab === "register") && (
-              <div className="flex bg-brand-dark/40 p-1.5 rounded-2xl border border-brand-border">
+              <div className="flex bg-brand-dark/40 p-1 sm:p-1.5 rounded-2xl border border-brand-border">
                 <button
                   type="button"
                   onClick={() => {
@@ -527,9 +527,9 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
             {(activeTab === "login" || activeTab === "register") && (
               <form
                 onSubmit={handleAuthSubmit}
-                className="flex flex-col gap-4 text-left animate-scale-in"
+                className="flex flex-col gap-3 sm:gap-4 text-left animate-scale-in"
               >
-                <div className="flex flex-col gap-1.5">
+                <div className="flex flex-col gap-1 sm:gap-1.5">
                   <label className="text-[10px] uppercase tracking-wider font-extrabold text-slate-400 flex items-center gap-1">
                     <User className="w-3.5 h-3.5" />{" "}
                     {activeTab === "login" ? "Username or Email" : "Username"}
@@ -544,12 +544,12 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
                         : "Choose a username..."
                     }
                     disabled={loading}
-                    className="w-full bg-brand-dark/60 border border-brand-border text-white rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all placeholder:text-slate-500 font-medium"
+                    className="w-full bg-brand-dark/60 border border-brand-border text-white rounded-xl px-4 py-2.5 sm:py-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all placeholder:text-slate-500 font-medium"
                   />
                 </div>
 
                 {activeTab === "register" && (
-                  <div className="flex flex-col gap-1.5">
+                  <div className="flex flex-col gap-1 sm:gap-1.5">
                     <label className="text-[10px] uppercase tracking-wider font-extrabold text-slate-400 flex items-center gap-1">
                       <Mail className="w-3.5 h-3.5" /> Email (For Password
                       Reset)
@@ -560,12 +560,12 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="e.g. email@address.com..."
                       disabled={loading}
-                      className="w-full bg-brand-dark/60 border border-brand-border text-white rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all placeholder:text-slate-500 font-medium"
+                      className="w-full bg-brand-dark/60 border border-brand-border text-white rounded-xl px-4 py-2.5 sm:py-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all placeholder:text-slate-500 font-medium"
                     />
                   </div>
                 )}
 
-                <div className="flex flex-col gap-1.5">
+                <div className="flex flex-col gap-1 sm:gap-1.5">
                   <div className="flex justify-between items-center">
                     <label className="text-[10px] uppercase tracking-wider font-extrabold text-slate-400 flex items-center gap-1">
                       <Lock className="w-3.5 h-3.5" /> Password
@@ -593,11 +593,11 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
                         : "**********"
                     }
                     disabled={loading}
-                    className="w-full bg-brand-dark/60 border border-brand-border text-white rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all placeholder:text-slate-500 font-medium"
+                    className="w-full bg-brand-dark/60 border border-brand-border text-white rounded-xl px-4 py-2.5 sm:py-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all placeholder:text-slate-500 font-medium"
                   />
                   {activeTab === "register" && (
-                    <ul className="text-xs font-bold leading-normal mt-2.5 space-y-1.5 bg-brand-dark/40 border border-brand-border/40 p-3.5 rounded-2xl">
-                      <p className="text-[11px] text-slate-400 uppercase tracking-wider font-extrabold mb-1">
+                    <ul className="text-xs font-bold leading-normal mt-2 space-y-1 bg-brand-dark/40 border border-brand-border/40 p-2.5 sm:p-3.5 rounded-2xl">
+                      <p className="text-[11px] text-slate-400 uppercase tracking-wider font-extrabold mb-0.5">
                         Password Requirements
                       </p>
                       {[
@@ -606,11 +606,11 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
                         { label: "At least 1 number", met: /[0-9]/.test(password) },
                         { label: "At least 1 special character (!, @, #, etc.)", met: /[^a-zA-Z0-9]/.test(password) }
                       ].map((rule, idx) => (
-                        <li key={idx} className="flex items-center gap-2">
+                        <li key={idx} className="flex items-center gap-1.5">
                           {rule.met ? (
-                            <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+                            <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                           ) : (
-                            <X className="w-4 h-4 text-rose-500 shrink-0" />
+                            <X className="w-3.5 h-3.5 text-rose-500 shrink-0" />
                           )}
                           <span className={rule.met ? "text-emerald-400/90 transition-colors duration-200" : "text-slate-400 transition-colors duration-200"}>
                             {rule.label}
@@ -624,7 +624,7 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="btn-neon-primary rounded-xl py-3.5 text-xs font-black uppercase tracking-wider mt-2 cursor-pointer flex items-center justify-center gap-2 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="btn-neon-primary rounded-xl py-2.5 sm:py-3.5 text-xs font-black uppercase tracking-wider mt-1 sm:mt-2 cursor-pointer flex items-center justify-center gap-2 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Sparkles className="w-4 h-4 fill-white/10" />
                   {loading
@@ -640,9 +640,9 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
             {activeTab === "forgot" && (
               <form
                 onSubmit={handleForgotPasswordSubmit}
-                className="flex flex-col gap-4 text-left animate-scale-in"
+                className="flex flex-col gap-3 sm:gap-4 text-left animate-scale-in"
               >
-                <div className="p-3.5 bg-emerald-500/10 border border-emerald-500/20 text-slate-300 rounded-2xl text-[11px] font-semibold leading-relaxed flex gap-2">
+                <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 text-slate-300 rounded-2xl text-[11px] font-semibold leading-relaxed flex gap-2">
                   <span className="text-base shrink-0 mt-0.5">ℹ️</span>
                   <p>
                     Enter your registered **Email address** below. We will
@@ -651,7 +651,7 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
                   </p>
                 </div>
 
-                <div className="flex flex-col gap-1.5">
+                <div className="flex flex-col gap-1 sm:gap-1.5">
                   <label className="text-[10px] uppercase tracking-wider font-extrabold text-slate-400 flex items-center gap-1">
                     <Mail className="w-3.5 h-3.5" /> Your Registered Email
                     Address
@@ -662,14 +662,14 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="email@yourdomain.com..."
                     disabled={loading}
-                    className="w-full bg-brand-dark/60 border border-brand-border text-white rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all placeholder:text-slate-500 font-medium"
+                    className="w-full bg-brand-dark/60 border border-brand-border text-white rounded-xl px-4 py-2.5 sm:py-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all placeholder:text-slate-500 font-medium"
                   />
                 </div>
 
                 <button
                   type="submit"
                   disabled={loading}
-                  className="btn-neon-primary rounded-xl py-3.5 text-xs font-black uppercase tracking-wider mt-2 cursor-pointer flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="btn-neon-primary rounded-xl py-2.5 sm:py-3.5 text-xs font-black uppercase tracking-wider mt-1 sm:mt-2 cursor-pointer flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Mail className="w-4 h-4" /> Send Reset OTP Code
                 </button>
@@ -713,7 +713,7 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
                   />
                 </div>
 
-                <div className="flex flex-col gap-1.5">
+                <div className="flex flex-col gap-1 sm:gap-1.5">
                   <label className="text-[10px] uppercase tracking-wider font-extrabold text-slate-400 flex items-center gap-1">
                     <Lock className="w-3.5 h-3.5" /> New Secure Password
                   </label>
@@ -723,14 +723,14 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Enter at least 6 characters..."
                     disabled={loading}
-                    className="w-full bg-brand-dark/60 border border-brand-border text-white rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all placeholder:text-slate-500 font-medium"
+                    className="w-full bg-brand-dark/60 border border-brand-border text-white rounded-xl px-4 py-2.5 sm:py-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all placeholder:text-slate-500 font-medium"
                   />
                 </div>
 
                 <button
                   type="submit"
                   disabled={loading}
-                  className="btn-neon-primary rounded-xl py-3.5 text-xs font-black uppercase tracking-wider mt-2 cursor-pointer flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="btn-neon-primary rounded-xl py-2.5 sm:py-3.5 text-xs font-black uppercase tracking-wider mt-1 sm:mt-2 cursor-pointer flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Sparkles className="w-4 h-4 fill-white/10" /> Update Password
                 </button>
@@ -754,9 +754,9 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
             {activeTab === "verify_otp" && (
               <form
                 onSubmit={handleVerifyOtpSubmit}
-                className="flex flex-col gap-4 text-left animate-scale-in"
+                className="flex flex-col gap-3 sm:gap-4 text-left animate-scale-in"
               >
-                <div className="p-3.5 bg-emerald-500/10 border border-emerald-500/20 text-slate-200 rounded-2xl text-[11px] font-semibold leading-relaxed flex gap-2">
+                <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 text-slate-200 rounded-2xl text-[11px] font-semibold leading-relaxed flex gap-2">
                   <span className="text-base shrink-0 mt-0.5">✉️</span>
                   <p>
                     Please enter the 6-digit verification code sent to your
@@ -764,7 +764,7 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
                   </p>
                 </div>
 
-                <div className="flex flex-col gap-1.5">
+                <div className="flex flex-col gap-1 sm:gap-1.5">
                   <label className="text-[10px] uppercase tracking-wider font-extrabold text-slate-400 flex items-center gap-1">
                     <Key className="w-3.5 h-3.5" /> Enter 6-Digit OTP Code
                   </label>
@@ -775,7 +775,7 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
                     onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
                     placeholder="e.g. 123456"
                     disabled={loading || isOtpExpired}
-                    className="w-full bg-slate-900 border border-slate-700 text-white rounded-xl px-4 py-3 text-center text-lg font-black tracking-widest focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary transition-all font-mono"
+                    className="w-full bg-slate-900 border border-slate-700 text-white rounded-xl px-4 py-2.5 sm:py-3 text-center text-lg font-black tracking-widest focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary transition-all font-mono"
                   />
                   <div className="flex justify-between items-center text-[10px] uppercase tracking-wider font-extrabold text-slate-400 mt-1">
                     <span>Code Validity:</span>
@@ -795,7 +795,7 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
                 <button
                   type="submit"
                   disabled={loading || otp.length !== 6 || isOtpExpired}
-                  className="btn-neon-primary rounded-xl py-3.5 text-xs font-black uppercase tracking-wider mt-2 cursor-pointer flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="btn-neon-primary rounded-xl py-2.5 sm:py-3.5 text-xs font-black uppercase tracking-wider mt-1 sm:mt-2 cursor-pointer flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Shield className="w-4 h-4" /> Verify Account
                 </button>

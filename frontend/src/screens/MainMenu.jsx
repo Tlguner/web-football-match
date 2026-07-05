@@ -150,9 +150,19 @@ export default function MainMenu({
   const winRate = totalGames > 0 ? Math.round((user.wins / totalGames) * 100) : 0;
 
   // Singleplayer highscore
-  const spHighscore = isGuestSession
-    ? (localStorage.getItem("crossteam_clash_singleplayer_highscore") || 0)
-    : (user?.singleplayer_highscore || 0);
+  let spHighscore = 0;
+  if (isGuestSession) {
+    const difficulties = ["easy", "medium", "hard", "famous", "elite"];
+    const scores = difficulties.map(diff => {
+      const val = localStorage.getItem(`crossteam_clash_singleplayer_highscore_${diff}`);
+      return val ? parseInt(val, 10) : 0;
+    });
+    const fallback = localStorage.getItem("crossteam_clash_singleplayer_highscore");
+    const fallbackVal = fallback ? parseInt(fallback, 10) : 0;
+    spHighscore = Math.max(...scores, fallbackVal);
+  } else {
+    spHighscore = user?.singleplayer_highscore || 0;
+  }
 
   return (
     <div className="flex-1 w-full max-w-5xl mx-auto flex flex-col justify-start py-8 px-4 md:px-6 relative z-20 animate-scale-in gap-8">
@@ -290,6 +300,171 @@ export default function MainMenu({
         </div>
       </div>
 
+      {/* ─── PRACTICE & CHALLENGES ─────────────────────────────────────────── */}
+      <div className="flex flex-col gap-3">
+        <h2 className="text-sm sm:text-base uppercase tracking-widest font-black text-brand-secondary flex items-center gap-1.5 px-1">
+          <Gamepad2 className="w-4 h-4 text-brand-secondary fill-brand-secondary/20" /> Singleplayer & Challenges
+        </h2>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+
+          {/* Single Player (Practice) Card */}
+          <div className="glass-panel p-6 rounded-3xl border-brand-primary/30 flex flex-col justify-between text-center gap-5 shadow-[0_0_20px_rgba(99,102,241,0.02)] hover:border-indigo-500/50 group relative overflow-hidden bg-gradient-to-b from-indigo-500/5 to-transparent min-h-[220px]">
+            <div className="absolute top-0 right-0 w-24 h-24 bg-indigo-500/5 rounded-full blur-xl pointer-events-none group-hover:bg-indigo-500/10 transition-all duration-300" />
+            <div className="flex flex-col items-center gap-3">
+              <div className="p-3 bg-indigo-500/15 text-indigo-400 rounded-full group-hover:scale-110 transition-transform duration-300 shadow-sm border border-indigo-500/25">
+                <BookOpen className="w-6 h-6 text-indigo-400 fill-indigo-400/10" />
+              </div>
+              <div className="flex flex-col gap-1">
+                <h3 className="text-xl font-black text-brand-light uppercase tracking-wide">
+                  Singleplayer
+                </h3>
+                <p className="text-xs sm:text-sm text-brand-textMuted leading-relaxed max-w-[260px] mx-auto font-semibold">
+                  Test your overlapping grid connection speed offline. Race against yourself.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2 relative z-30">
+              <div className="bg-indigo-500/5 border border-indigo-500/20 rounded-xl py-1.5 px-3 flex items-center justify-center gap-1.5">
+                <span className="text-xs uppercase font-black text-brand-textMuted tracking-wider">
+                  Personal Highscore:
+                </span>
+                <span className="text-sm font-black text-indigo-400 font-mono">
+                  ⚽ {spHighscore} Correct
+                </span>
+              </div>
+              <button
+                onClick={() => setScreen("SINGLEPLAYER")}
+                className="w-full bg-gradient-to-r from-indigo-500 to-blue-500 hover:from-indigo-500/90 hover:to-blue-500/90 text-white rounded-2xl py-3 text-xs font-black uppercase tracking-widest transition-all duration-150 shadow-[0_4px_15px_rgba(99,102,241,0.2)] cursor-pointer border-none"
+              >
+                Play Singleplayer
+              </button>
+            </div>
+          </div>
+
+          {/* Career Puzzle Card */}
+          <div className="glass-panel p-6 rounded-3xl border-brand-primary/30 flex flex-col justify-between text-center gap-5 shadow-[0_0_20px_rgba(139,92,246,0.02)] hover:border-violet-500/50 group relative overflow-hidden bg-gradient-to-b from-violet-500/5 to-transparent min-h-[220px]">
+            <div className="absolute top-0 right-0 w-24 h-24 bg-violet-500/5 rounded-full blur-xl pointer-events-none group-hover:bg-violet-500/10 transition-all duration-300" />
+            <div className="flex flex-col items-center gap-3">
+              <div className="p-3 bg-violet-500/15 text-violet-400 rounded-full group-hover:scale-110 transition-transform duration-300 shadow-sm border border-violet-500/25">
+                <HelpCircle className="w-6 h-6 text-violet-400 fill-violet-400/10" />
+              </div>
+              <div className="flex flex-col gap-1">
+                <h3 className="text-xl font-black text-brand-light uppercase tracking-wide">
+                  Career Puzzle
+                </h3>
+                <p className="text-xs sm:text-sm text-brand-textMuted leading-relaxed max-w-[260px] mx-auto font-semibold">
+                  Guess the hidden club in a footballer's chronological career path timeline.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2 relative z-30">
+              {(() => {
+                let bestStreak = 0;
+                if (!isGuestSession && user) {
+                  bestStreak = user.puzzle_best_streak || 0;
+                } else {
+                  const name = selfName || "anonymous_guest";
+                  const key = `crossteam_clash_puzzle_best_streak_guest_${name}`;
+                  const saved = localStorage.getItem(key) || 0;
+                  bestStreak = parseInt(saved, 10);
+                }
+                return (
+                  <div className="bg-violet-500/5 border border-violet-500/20 rounded-xl py-1.5 px-3 flex items-center justify-center gap-1.5">
+                    <span className="text-xs uppercase font-black text-brand-textMuted tracking-wider">
+                      Best Streak Record:
+                    </span>
+                    <span className="text-sm font-black text-violet-450 font-mono">
+                      🔥 {bestStreak} Puzzles
+                    </span>
+                  </div>
+                );
+              })()}
+              <button
+                onClick={() => setScreen("CAREER_PUZZLE")}
+                className="w-full bg-gradient-to-r from-violet-500 to-purple-500 hover:from-violet-500/90 hover:to-purple-500/90 text-white rounded-2xl py-3 text-xs font-black uppercase tracking-widest transition-all duration-150 shadow-[0_4px_15px_rgba(139,92,246,0.2)] cursor-pointer border-none"
+              >
+                Play Puzzle
+              </button>
+            </div>
+          </div>
+
+          {/* Daily Challenge Card */}
+          <div className="glass-panel p-6 rounded-3xl border-brand-primary/30 flex flex-col justify-between text-center gap-5 shadow-[0_0_20px_rgba(249,115,22,0.02)] hover:border-orange-500/50 group relative overflow-hidden bg-gradient-to-b from-orange-500/5 to-transparent min-h-[220px]">
+            <div className="absolute top-0 right-0 w-24 h-24 bg-orange-500/5 rounded-full blur-xl pointer-events-none group-hover:bg-orange-500/10 transition-all duration-300" />
+            <div className="flex flex-col items-center gap-3">
+              <div className="p-3 bg-orange-500/15 text-orange-400 rounded-full group-hover:scale-110 transition-transform duration-300 shadow-sm border border-orange-500/25">
+                <Calendar className="w-6 h-6 text-orange-400 fill-orange-400/10" />
+              </div>
+              <div className="flex flex-col gap-1">
+                <h3 className="text-xl font-black text-brand-light uppercase tracking-wide">
+                  Daily Challenge
+                </h3>
+                <p className="text-xs sm:text-sm text-brand-textMuted leading-relaxed max-w-[260px] mx-auto font-semibold">
+                  Solve the daily connection puzzle, maintain streaks, and share results.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2 relative z-30">
+              {(() => {
+                const todayStr = new Date().toLocaleDateString("en-CA");
+                const getDailyStorageKey = (dateStr) => {
+                  if (isGuestSession) {
+                    const name = selfName || "anonymous_guest";
+                    return `crossteam_daily_challenge_${dateStr}_guest_${name}`;
+                  }
+                  const userId = user?.id || "anonymous_user";
+                  return `crossteam_daily_challenge_${dateStr}_user_${userId}`;
+                };
+                const getStatsKey = () => {
+                  if (isGuestSession) {
+                    const name = selfName || "anonymous_guest";
+                    return `crossteam_clash_daily_stats_guest_${name}`;
+                  }
+                  const userId = user?.id || "anonymous_user";
+                  return `crossteam_clash_daily_stats_user_${userId}`;
+                };
+
+                const hasPlayed = localStorage.getItem(getDailyStorageKey(todayStr));
+                const statsSaved = localStorage.getItem(getStatsKey());
+                let currentStreak = 0;
+                if (statsSaved) {
+                  try { currentStreak = JSON.parse(statsSaved).currentStreak || 0; } catch(e){}
+                }
+
+                return (
+                  <div className="bg-orange-500/5 border border-orange-500/20 rounded-xl py-1.5 px-3 flex items-center justify-center gap-1.5">
+                    {hasPlayed ? (
+                      <span className="text-xs uppercase font-black text-emerald-400 tracking-wider">
+                        Completed Today! ✓
+                      </span>
+                    ) : (
+                      <>
+                        <span className="text-xs uppercase font-black text-brand-textMuted tracking-wider">
+                          Current Streak:
+                        </span>
+                        <span className="text-sm font-black text-orange-400 font-mono">
+                          🔥 {currentStreak} Days
+                        </span>
+                      </>
+                    )}
+                  </div>
+                );
+              })()}
+              <button
+                onClick={() => setScreen("DAILY_CHALLENGE")}
+                className="w-full bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-500/90 hover:to-rose-500/90 text-brand-dark rounded-2xl py-3 text-xs font-black uppercase tracking-widest transition-all duration-150 shadow-[0_4px_15px_rgba(249,115,22,0.2)] cursor-pointer border-none"
+              >
+                Play Daily
+              </button>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
       {/* ─── MULTIPLAYER ARENA ─────────────────────────────────────────────── */}
       <div className="flex flex-col gap-3">
         <h2 className="text-sm sm:text-base uppercase tracking-widest font-black text-brand-primary flex items-center gap-1.5 px-1">
@@ -423,154 +598,6 @@ export default function MainMenu({
                 </button>
               </div>
             )}
-          </div>
-
-        </div>
-      </div>
-
-      {/* ─── PRACTICE & CHALLENGES ─────────────────────────────────────────── */}
-      <div className="flex flex-col gap-3">
-        <h2 className="text-sm sm:text-base uppercase tracking-widest font-black text-brand-secondary flex items-center gap-1.5 px-1">
-          <Gamepad2 className="w-4 h-4 text-brand-secondary fill-brand-secondary/20" /> Singleplayer & Challenges
-        </h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-
-          {/* Single Player (Practice) Card */}
-          <div className="glass-panel p-6 rounded-3xl border-brand-primary/30 flex flex-col justify-between text-center gap-5 shadow-[0_0_20px_rgba(99,102,241,0.02)] hover:border-indigo-500/50 group relative overflow-hidden bg-gradient-to-b from-indigo-500/5 to-transparent min-h-[220px]">
-            <div className="absolute top-0 right-0 w-24 h-24 bg-indigo-500/5 rounded-full blur-xl pointer-events-none group-hover:bg-indigo-500/10 transition-all duration-300" />
-            <div className="flex flex-col items-center gap-3">
-              <div className="p-3 bg-indigo-500/15 text-indigo-400 rounded-full group-hover:scale-110 transition-transform duration-300 shadow-sm border border-indigo-500/25">
-                <BookOpen className="w-6 h-6 text-indigo-400 fill-indigo-400/10" />
-              </div>
-              <div className="flex flex-col gap-1">
-                <h3 className="text-xl font-black text-brand-light uppercase tracking-wide">
-                  Singleplayer
-                </h3>
-                <p className="text-xs sm:text-sm text-brand-textMuted leading-relaxed max-w-[260px] mx-auto font-semibold">
-                  Test your overlapping grid connection speed offline. Race against yourself.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-2 relative z-30">
-              <div className="bg-indigo-500/5 border border-indigo-500/20 rounded-xl py-1.5 px-3 flex items-center justify-center gap-1.5">
-                <span className="text-xs uppercase font-black text-brand-textMuted tracking-wider">
-                  Personal Highscore:
-                </span>
-                <span className="text-sm font-black text-indigo-400 font-mono">
-                  ⚽ {spHighscore} Correct
-                </span>
-              </div>
-              <button
-                onClick={() => setScreen("SINGLEPLAYER")}
-                className="w-full bg-gradient-to-r from-indigo-500 to-blue-500 hover:from-indigo-500/90 hover:to-blue-500/90 text-white rounded-2xl py-3 text-xs font-black uppercase tracking-widest transition-all duration-150 shadow-[0_4px_15px_rgba(99,102,241,0.2)] cursor-pointer border-none"
-              >
-                Play Singleplayer
-              </button>
-            </div>
-          </div>
-
-          {/* Career Puzzle Card */}
-          <div className="glass-panel p-6 rounded-3xl border-brand-primary/30 flex flex-col justify-between text-center gap-5 shadow-[0_0_20px_rgba(139,92,246,0.02)] hover:border-violet-500/50 group relative overflow-hidden bg-gradient-to-b from-violet-500/5 to-transparent min-h-[220px]">
-            <div className="absolute top-0 right-0 w-24 h-24 bg-violet-500/5 rounded-full blur-xl pointer-events-none group-hover:bg-violet-500/10 transition-all duration-300" />
-            <div className="flex flex-col items-center gap-3">
-              <div className="p-3 bg-violet-500/15 text-violet-400 rounded-full group-hover:scale-110 transition-transform duration-300 shadow-sm border border-violet-500/25">
-                <HelpCircle className="w-6 h-6 text-violet-400 fill-violet-400/10" />
-              </div>
-              <div className="flex flex-col gap-1">
-                <h3 className="text-xl font-black text-brand-light uppercase tracking-wide">
-                  Career Puzzle
-                </h3>
-                <p className="text-xs sm:text-sm text-brand-textMuted leading-relaxed max-w-[260px] mx-auto font-semibold">
-                  Guess the hidden club in a footballer's chronological career path timeline.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-2 relative z-30">
-              {(() => {
-                let bestStreak = 0;
-                if (!isGuestSession && user) {
-                  bestStreak = user.puzzle_best_streak || 0;
-                } else {
-                  const name = selfName || "anonymous_guest";
-                  const key = `crossteam_clash_puzzle_best_streak_guest_${name}`;
-                  const saved = localStorage.getItem(key) || 0;
-                  bestStreak = parseInt(saved, 10);
-                }
-                return (
-                  <div className="bg-violet-500/5 border border-violet-500/20 rounded-xl py-1.5 px-3 flex items-center justify-center gap-1.5">
-                    <span className="text-xs uppercase font-black text-brand-textMuted tracking-wider">
-                      Best Streak Record:
-                    </span>
-                    <span className="text-sm font-black text-violet-450 font-mono">
-                      🔥 {bestStreak} Puzzles
-                    </span>
-                  </div>
-                );
-              })()}
-              <button
-                onClick={() => setScreen("CAREER_PUZZLE")}
-                className="w-full bg-gradient-to-r from-violet-500 to-purple-500 hover:from-violet-500/90 hover:to-purple-500/90 text-white rounded-2xl py-3 text-xs font-black uppercase tracking-widest transition-all duration-150 shadow-[0_4px_15px_rgba(139,92,246,0.2)] cursor-pointer border-none"
-              >
-                Play Puzzle
-              </button>
-            </div>
-          </div>
-
-          {/* Daily Challenge Card */}
-          <div className="glass-panel p-6 rounded-3xl border-brand-primary/30 flex flex-col justify-between text-center gap-5 shadow-[0_0_20px_rgba(249,115,22,0.02)] hover:border-orange-500/50 group relative overflow-hidden bg-gradient-to-b from-orange-500/5 to-transparent min-h-[220px]">
-            <div className="absolute top-0 right-0 w-24 h-24 bg-orange-500/5 rounded-full blur-xl pointer-events-none group-hover:bg-orange-500/10 transition-all duration-300" />
-            <div className="flex flex-col items-center gap-3">
-              <div className="p-3 bg-orange-500/15 text-orange-400 rounded-full group-hover:scale-110 transition-transform duration-300 shadow-sm border border-orange-500/25">
-                <Calendar className="w-6 h-6 text-orange-400 fill-orange-400/10" />
-              </div>
-              <div className="flex flex-col gap-1">
-                <h3 className="text-xl font-black text-brand-light uppercase tracking-wide">
-                  Daily Challenge
-                </h3>
-                <p className="text-xs sm:text-sm text-brand-textMuted leading-relaxed max-w-[260px] mx-auto font-semibold">
-                  Solve the daily connection puzzle, maintain streaks, and share results.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-2 relative z-30">
-              {(() => {
-                const todayStr = new Date().toLocaleDateString("en-CA");
-                const hasPlayed = localStorage.getItem(`crossteam_daily_challenge_${todayStr}`);
-                const statsSaved = localStorage.getItem("crossteam_daily_stats");
-                let currentStreak = 0;
-                if (statsSaved) {
-                  try { currentStreak = JSON.parse(statsSaved).currentStreak || 0; } catch(e){}
-                }
-
-                return (
-                  <div className="bg-orange-500/5 border border-orange-500/20 rounded-xl py-1.5 px-3 flex items-center justify-center gap-1.5">
-                    {hasPlayed ? (
-                      <span className="text-xs uppercase font-black text-emerald-400 tracking-wider">
-                        Completed Today! ✓
-                      </span>
-                    ) : (
-                      <>
-                        <span className="text-xs uppercase font-black text-brand-textMuted tracking-wider">
-                          Current Streak:
-                        </span>
-                        <span className="text-sm font-black text-orange-400 font-mono">
-                          🔥 {currentStreak} Days
-                        </span>
-                      </>
-                    )}
-                  </div>
-                );
-              })()}
-              <button
-                onClick={() => setScreen("DAILY_CHALLENGE")}
-                className="w-full bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-500/90 hover:to-rose-500/90 text-brand-dark rounded-2xl py-3 text-xs font-black uppercase tracking-widest transition-all duration-150 shadow-[0_4px_15px_rgba(249,115,22,0.2)] cursor-pointer border-none"
-              >
-                Play Daily
-              </button>
-            </div>
           </div>
 
         </div>

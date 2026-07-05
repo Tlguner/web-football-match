@@ -1431,6 +1431,7 @@ async function handleLobbyTimeout(room) {
     : false;
 
   if (p1Submitted && !p2Submitted) {
+    if (room.isBotMatch) return; // Ignore lobby timeout because bot is in the process of locking in
     room.consecutiveAfkRounds = 0;
 
     if (room.gameMode === "survival") {
@@ -1806,6 +1807,10 @@ function startBotMatch(socket, type) {
     player2Id: botId,
     isBotMatch: true,
     isRanked: type === "ranked",
+    gameMode: "classic",
+    startingHP: 5000,
+    targetScore: 3,
+    timeLimit: 30,
     players: {
       [socket.id]: players[socket.id],
       [botId]: botName,
