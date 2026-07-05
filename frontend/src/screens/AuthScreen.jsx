@@ -904,10 +904,9 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
                 <button
                   type="button"
                   onClick={() => setIsGuestMode(true)}
-                  className="text-slate-400 hover:text-brand-primary text-xs font-black uppercase tracking-wider text-center transition-colors cursor-pointer flex items-center justify-center gap-1.5 py-1 bg-transparent border-none"
+                  className="w-full bg-brand-dark/40 hover:bg-brand-primary/10 border border-brand-border/50 hover:border-brand-primary/30 text-slate-400 hover:text-brand-primary rounded-2xl py-3 text-xs font-black uppercase tracking-widest transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
                 >
-                  <PlayCircle className="w-4 h-4" /> Play as Guest without
-                  Account
+                  <PlayCircle className="w-4 h-4" /> Play as Guest
                 </button>
               </>
             )}

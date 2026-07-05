@@ -19,7 +19,7 @@ import {
   Star,
 } from "lucide-react";
 
-export default function SinglePlayer({ user, isGuestSession, setUser, onBack }) {
+export default function SinglePlayer({ user, isGuestSession, selfName, setUser, onBack }) {
   const navigate = useNavigate();
 
   // Core Game State
@@ -65,14 +65,15 @@ export default function SinglePlayer({ user, isGuestSession, setUser, onBack }) 
     if (!isGuestSession && user) {
       setHighScore(user.singleplayer_highscore || 0);
     } else {
-      const key = `crossteam_clash_singleplayer_highscore_${difficulty}`;
+      const name = selfName || "anonymous_guest";
+      const key = `crossteam_clash_singleplayer_highscore_${difficulty}_guest_${name}`;
       const guestHighScore =
         localStorage.getItem(key) ||
-        localStorage.getItem("crossteam_clash_singleplayer_highscore") ||
+        localStorage.getItem(`crossteam_clash_singleplayer_highscore_guest_${name}`) ||
         0;
       setHighScore(parseInt(guestHighScore, 10));
     }
-  }, [user, isGuestSession, difficulty, gameState]);
+  }, [user, isGuestSession, selfName, difficulty, gameState]);
 
   // Timer loop
   useEffect(() => {
@@ -308,11 +309,20 @@ export default function SinglePlayer({ user, isGuestSession, setUser, onBack }) 
         console.error("Failed to save highscore to database:", err);
       }
     } else {
-      const key = `crossteam_clash_singleplayer_highscore_${difficulty}`;
+      const name = selfName || "anonymous_guest";
+      const key = `crossteam_clash_singleplayer_highscore_${difficulty}_guest_${name}`;
+      const fallbackKey = `crossteam_clash_singleplayer_highscore_guest_${name}`;
+      
       const currentLocal = localStorage.getItem(key);
       const currentHighScore = currentLocal ? parseInt(currentLocal, 10) : 0;
       if (finalScore > currentHighScore) {
         localStorage.setItem(key, finalScore.toString());
+      }
+
+      const currentGlobalLocal = localStorage.getItem(fallbackKey);
+      const currentGlobalHighScore = currentGlobalLocal ? parseInt(currentGlobalLocal, 10) : 0;
+      if (finalScore > currentGlobalHighScore) {
+        localStorage.setItem(fallbackKey, finalScore.toString());
       }
     }
 

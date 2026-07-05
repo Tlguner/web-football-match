@@ -786,6 +786,7 @@ export default function App() {
           <SinglePlayer
             user={user}
             isGuestSession={isGuestSession}
+            selfName={selfName}
             setUser={setUser}
             onBack={() => setScreen("MENU")}
           />
