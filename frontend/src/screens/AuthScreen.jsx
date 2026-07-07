@@ -34,7 +34,22 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
   const guestInputRef = useRef(null);
 
   const generateRandomGuestName = () => {
-    const adjectives = ["Striker", "Midfielder", "Defender", "Winger", "Keeper", "Coach", "Maestro", "Captain", "Legend", "Champ", "Sniper", "Playmaker", "Sweeper", "Scout"];
+    const adjectives = [
+      "Striker",
+      "Midfielder",
+      "Defender",
+      "Winger",
+      "Keeper",
+      "Coach",
+      "Maestro",
+      "Captain",
+      "Legend",
+      "Champ",
+      "Sniper",
+      "Playmaker",
+      "Sweeper",
+      "Scout",
+    ];
     const randomAdj = adjectives[Math.floor(Math.random() * adjectives.length)];
     const randomNum = Math.floor(100000 + Math.random() * 900000);
     return `${randomAdj}_${randomNum}`;
@@ -160,20 +175,19 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
     const btnElem = document.getElementById("google-signin-btn");
     if (window.google && btnElem) {
       btnElem.innerHTML = ""; // Clear existing iframe to avoid duplicates
-      
-      const parentWidth = btnElem.parentElement ? btnElem.parentElement.offsetWidth : 350;
+
+      const parentWidth = btnElem.parentElement
+        ? btnElem.parentElement.offsetWidth
+        : 350;
       const targetWidth = Math.max(200, Math.min(400, parentWidth));
 
-      window.google.accounts.id.renderButton(
-        btnElem,
-        {
-          theme: "outline",
-          size: "large",
-          width: targetWidth,
-          text: "signin_with",
-          shape: "pill",
-        },
-      );
+      window.google.accounts.id.renderButton(btnElem, {
+        theme: "outline",
+        size: "large",
+        width: targetWidth,
+        text: "signin_with",
+        shape: "pill",
+      });
     }
   };
 
@@ -461,8 +475,12 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
 
         {/* Portal Header */}
         <div className="text-center flex flex-col items-center gap-2 border-b border-brand-border/40 pb-3 sm:pb-4">
-          <div className="bg-brand-primary p-2 sm:p-3 rounded-2xl text-white shadow-[0_4px_12px_rgba(16,185,129,0.25)] animate-bounce-slow">
-            <Shield className="w-6 h-6 sm:w-8 sm:h-8 fill-white/10" />
+          <div className="animate-bounce-slow">
+            <img 
+              src="/assets/logo.png" 
+              alt="CrossTeam Clash Logo" 
+              className="w-20 h-20 sm:w-24 sm:h-24 object-contain drop-shadow-[0_0_8px_rgba(16,185,129,0.3)]" 
+            />
           </div>
           <h2 className="text-xl sm:text-2xl font-black tracking-wide text-brand-secondary uppercase mt-1 sm:mt-2">
             CROSSTEAM CLASH
@@ -653,10 +671,22 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
                         Password Requirements
                       </p>
                       {[
-                        { label: "At least 6 characters", met: password.length >= 6 },
-                        { label: "At least 1 uppercase letter", met: /[A-Z]/.test(password) },
-                        { label: "At least 1 number", met: /[0-9]/.test(password) },
-                        { label: "At least 1 special character (!, @, #, etc.)", met: /[^a-zA-Z0-9]/.test(password) }
+                        {
+                          label: "At least 6 characters",
+                          met: password.length >= 6,
+                        },
+                        {
+                          label: "At least 1 uppercase letter",
+                          met: /[A-Z]/.test(password),
+                        },
+                        {
+                          label: "At least 1 number",
+                          met: /[0-9]/.test(password),
+                        },
+                        {
+                          label: "At least 1 special character (!, @, #, etc.)",
+                          met: /[^a-zA-Z0-9]/.test(password),
+                        },
                       ].map((rule, idx) => (
                         <li key={idx} className="flex items-center gap-1.5">
                           {rule.met ? (
@@ -664,7 +694,13 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
                           ) : (
                             <X className="w-3.5 h-3.5 text-rose-500 shrink-0" />
                           )}
-                          <span className={rule.met ? "text-emerald-400/90 transition-colors duration-200" : "text-slate-400 transition-colors duration-200"}>
+                          <span
+                            className={
+                              rule.met
+                                ? "text-emerald-400/90 transition-colors duration-200"
+                                : "text-slate-400 transition-colors duration-200"
+                            }
+                          >
                             {rule.label}
                           </span>
                         </li>

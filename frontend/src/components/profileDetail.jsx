@@ -1,5 +1,12 @@
 import React from "react";
-import { Shield, User, Trophy, UserPlus, ArrowLeft, Activity } from "lucide-react";
+import {
+  Shield,
+  User,
+  Trophy,
+  UserPlus,
+  ArrowLeft,
+  Activity,
+} from "lucide-react";
 
 // Helper: Initials calculation
 const getInitials = (name) => {
@@ -60,8 +67,12 @@ export default function ProfileDetail({
 
       {/* Header Area (No Outer Container) */}
       <div className="text-center flex flex-col items-center gap-1.5 pb-6 mb-4">
-        <div className="bg-brand-primary/20 p-3.5 rounded-2xl text-brand-primary shadow-[0_0_20px_rgba(16,185,129,0.15)] animate-pulse">
-          <Shield className="w-8 h-8 fill-brand-primary/10" />
+        <div className="animate-pulse">
+          <img 
+            src="/assets/logo.png" 
+            alt="CrossTeam Clash Logo" 
+            className="w-20 h-20 object-contain drop-shadow-[0_0_8px_rgba(16,185,129,0.3)]" 
+          />
         </div>
         <h2 className="text-2xl font-black tracking-wide text-brand-light uppercase mt-2">
           PLAYER PROFILE & STATISTICS
@@ -73,24 +84,28 @@ export default function ProfileDetail({
 
       {/* Grid Content (Flat Design - Direct Columns) */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        
         {/* Identity Card */}
         <div className="glass-panel p-6 rounded-3xl border border-brand-border/40 flex flex-col gap-5 relative overflow-hidden bg-brand-dark/20 text-center justify-between min-h-[300px] shadow-lg">
           <div className="absolute top-0 right-0 w-24 h-24 bg-brand-primary/5 rounded-full blur-2xl pointer-events-none" />
-          
+
           <h4 className="text-[10px] uppercase tracking-widest font-extrabold text-brand-textMuted flex items-center gap-1.5 justify-center z-10">
             <User className="w-3.5 h-3.5 text-brand-primary" /> Identity Card
           </h4>
-          
+
           <div className="flex flex-col items-center gap-3 z-10">
-            <div className={`w-16 h-16 rounded-2xl bg-gradient-to-br ${getAvatarColor(selfName)} flex items-center justify-center font-black text-white text-2xl shadow-lg shrink-0`}>
+            <div
+              className={`w-16 h-16 rounded-2xl bg-gradient-to-br ${getAvatarColor(selfName)} flex items-center justify-center font-black text-white text-2xl shadow-lg shrink-0`}
+            >
               {getInitials(selfName)}
             </div>
-            
+
             <div className="w-full">
               {/* Nickname Editor */}
               {isEditingName && isGuestSession ? (
-                <form onSubmit={handleSaveName} className="flex gap-2 w-full mt-1">
+                <form
+                  onSubmit={handleSaveName}
+                  className="flex gap-2 w-full mt-1"
+                >
                   <input
                     type="text"
                     value={nameInput}
@@ -99,13 +114,18 @@ export default function ProfileDetail({
                     autoFocus
                     maxLength={16}
                   />
-                  <button type="submit" className="bg-brand-primary hover:bg-brand-primary/95 text-white text-xs px-2.5 py-1 rounded-lg font-semibold cursor-pointer">
+                  <button
+                    type="submit"
+                    className="bg-brand-primary hover:bg-brand-primary/95 text-white text-xs px-2.5 py-1 rounded-lg font-semibold cursor-pointer"
+                  >
                     Save
                   </button>
                 </form>
               ) : (
                 <div className="flex items-center justify-center gap-2">
-                  <p className="font-extrabold text-brand-light truncate text-lg">{selfName}</p>
+                  <p className="font-extrabold text-brand-light truncate text-lg">
+                    {selfName}
+                  </p>
                   {isGuestSession && (
                     <button
                       onClick={() => {
@@ -120,7 +140,9 @@ export default function ProfileDetail({
                 </div>
               )}
               <p className="text-[10px] text-brand-textMuted uppercase font-bold tracking-widest mt-1">
-                {isGuestSession ? "Unranked (Guest)" : user?.league || "Bronze V"}
+                {isGuestSession
+                  ? "Unranked (Guest)"
+                  : user?.league || "Bronze V"}
               </p>
             </div>
           </div>
@@ -130,7 +152,8 @@ export default function ProfileDetail({
           {isGuestSession ? (
             <div className="flex flex-col gap-2 z-10">
               <p className="text-[10px] text-amber-400 font-bold leading-normal text-left">
-                ⚠️ Ranked MMR system is locked! Sign up to start saving progress.
+                ⚠️ Ranked MMR system is locked! Sign up to start saving
+                progress.
               </p>
               <button
                 onClick={onSignUpLogin}
@@ -144,13 +167,15 @@ export default function ProfileDetail({
               {/* Level & XP Progress Section */}
               <div className="flex justify-between items-center text-xs text-brand-light font-bold">
                 <span>Account Level</span>
-                <span className="text-amber-450 font-black">Lv.{user?.level || 1}</span>
+                <span className="text-amber-450 font-black">
+                  Lv.{user?.level || 1}
+                </span>
               </div>
               <div className="w-full bg-brand-dark/65 h-2.5 rounded-full overflow-hidden border border-brand-border/40 p-0.5 relative">
                 <div
                   className="h-full bg-gradient-to-r from-amber-500 to-yellow-400 rounded-full"
                   style={{
-                    width: `${(user?.xp || 0) % 100}%`
+                    width: `${(user?.xp || 0) % 100}%`,
                   }}
                 />
               </div>
@@ -158,7 +183,7 @@ export default function ProfileDetail({
                 <span>{(user?.xp || 0) % 100}/100 XP</span>
                 <span>Total: {user?.xp || 0} XP</span>
               </div>
-              
+
               <div className="h-px bg-brand-border/20 my-1" />
 
               <div className="flex justify-between items-center text-xs text-brand-textMuted font-bold">
@@ -181,14 +206,20 @@ export default function ProfileDetail({
         {/* Statistics Card */}
         <div className="glass-panel p-6 rounded-3xl md:col-span-2 flex flex-col gap-5 border border-brand-border/40 bg-brand-dark/20 justify-between shadow-lg">
           <h4 className="text-[10px] uppercase tracking-widest font-extrabold text-brand-textMuted flex items-center gap-1.5">
-            <Trophy className="w-3.5 h-3.5 text-brand-accent" /> Player Statistics
+            <Trophy className="w-3.5 h-3.5 text-brand-accent" /> Player
+            Statistics
           </h4>
 
           <div className="grid grid-cols-2 gap-4">
             <div className="bg-brand-dark/40 border border-brand-border/40 p-4 rounded-xl text-center flex flex-col justify-center min-h-[90px]">
-              <p className="text-[10px] text-brand-textMuted uppercase font-bold tracking-wider font-sans">Matches</p>
+              <p className="text-[10px] text-brand-textMuted uppercase font-bold tracking-wider font-sans">
+                Matches
+              </p>
               {isGuestSession ? (
-                <p className="text-sm font-black text-amber-500/85 mt-2" title="Guest statistics are not saved">
+                <p
+                  className="text-sm font-black text-amber-500/85 mt-2"
+                  title="Guest statistics are not saved"
+                >
                   Not Saved
                 </p>
               ) : (
@@ -202,24 +233,35 @@ export default function ProfileDetail({
                 </>
               )}
             </div>
-            
+
             <div className="bg-brand-dark/40 border border-brand-border/40 p-4 rounded-xl text-center flex flex-col justify-center min-h-[90px]">
-              <p className="text-[10px] text-brand-textMuted uppercase font-bold tracking-wider font-sans">Win Rate</p>
+              <p className="text-[10px] text-brand-textMuted uppercase font-bold tracking-wider font-sans">
+                Win Rate
+              </p>
               {isGuestSession ? (
-                <p className="text-sm font-black text-amber-500/85 mt-2" title="Guest statistics are not saved">
+                <p
+                  className="text-sm font-black text-amber-500/85 mt-2"
+                  title="Guest statistics are not saved"
+                >
                   —
                 </p>
               ) : (
                 <p className="text-xl font-black text-brand-light mt-1.5">
-                  {(user?.wins || 0) + (user?.losses || 0) > 0 
-                    ? Math.round((user?.wins || 0) / ((user?.wins || 0) + (user?.losses || 0)) * 100) + "%"
+                  {(user?.wins || 0) + (user?.losses || 0) > 0
+                    ? Math.round(
+                        ((user?.wins || 0) /
+                          ((user?.wins || 0) + (user?.losses || 0))) *
+                          100,
+                      ) + "%"
                     : "0%"}
                 </p>
               )}
             </div>
 
             <div className="bg-brand-dark/40 border border-brand-border/40 p-4 rounded-xl text-center flex flex-col justify-center min-h-[90px]">
-              <p className="text-[10px] text-brand-textMuted uppercase font-bold tracking-wider font-sans">MMR Rating</p>
+              <p className="text-[10px] text-brand-textMuted uppercase font-bold tracking-wider font-sans">
+                MMR Rating
+              </p>
               <p className="text-xl font-black text-brand-accent mt-1">
                 {isGuestSession ? "1000" : user?.mmr || 1000}
               </p>
@@ -231,7 +273,9 @@ export default function ProfileDetail({
             </div>
 
             <div className="bg-brand-dark/40 border border-brand-border/40 p-4 rounded-xl text-center flex flex-col justify-center min-h-[90px]">
-              <p className="text-[10px] text-brand-textMuted uppercase font-bold tracking-wider font-sans">Single High Score</p>
+              <p className="text-[10px] text-brand-textMuted uppercase font-bold tracking-wider font-sans">
+                Single High Score
+              </p>
               <p className="text-xl font-black text-brand-primary mt-1.5">
                 {isGuestSession ? "—" : user?.singleplayer_highscore || 0}
               </p>
@@ -249,7 +293,9 @@ export default function ProfileDetail({
 
           {isGuestSession && (
             <p className="text-[9px] text-amber-500/80 font-bold text-left italic leading-normal">
-              ℹ️ Ranked MMR ranking and statistic tracking are not active for guest accounts. Please sign up for free to make your progress permanent.
+              ℹ️ Ranked MMR ranking and statistic tracking are not active for
+              guest accounts. Please sign up for free to make your progress
+              permanent.
             </p>
           )}
         </div>

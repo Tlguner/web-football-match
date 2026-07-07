@@ -1,6 +1,23 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Shield, Trophy, User, Settings, LogOut, ChevronDown, UserPlus, X, Volume2, VolumeX } from "lucide-react";
-import { Routes, Route, Navigate, useNavigate, useLocation } from "react-router-dom";
+import {
+  Shield,
+  Trophy,
+  User,
+  Settings,
+  LogOut,
+  ChevronDown,
+  UserPlus,
+  X,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
+import {
+  Routes,
+  Route,
+  Navigate,
+  useNavigate,
+  useLocation,
+} from "react-router-dom";
 import MainMenu from "./screens/MainMenu";
 import GameArena from "./screens/GameArena";
 import AuthScreen from "./screens/AuthScreen";
@@ -11,7 +28,9 @@ import CareerPuzzle from "./screens/CareerPuzzle";
 import useArenaSocket from "./hooks/useArenaSocket";
 import ProfileDetail from "./components/profileDetail";
 import AnalyticsDashboard from "./components/admin/AnalyticsDashboard";
-import OnboardingModal, { shouldShowOnboarding } from "./components/OnboardingModal";
+import OnboardingModal, {
+  shouldShowOnboarding,
+} from "./components/OnboardingModal";
 import { isSoundEnabled, toggleSound } from "./utils/sounds";
 import { logEvent } from "./utils/analytics";
 import "./App.css";
@@ -137,7 +156,7 @@ export default function App() {
 
   const loadGoogleAnalytics = () => {
     if (window.gtag) return; // Prevent double load
-    
+
     const script = document.createElement("script");
     script.src = "https://www.googletagmanager.com/gtag/js?id=G-GD18Q3LCY8";
     script.async = true;
@@ -145,12 +164,14 @@ export default function App() {
 
     script.onload = () => {
       window.dataLayer = window.dataLayer || [];
-      function gtag() { window.dataLayer.push(arguments); }
+      function gtag() {
+        window.dataLayer.push(arguments);
+      }
       window.gtag = gtag;
-      gtag('js', new Date());
-      gtag('config', 'G-GD18Q3LCY8', {
+      gtag("js", new Date());
+      gtag("config", "G-GD18Q3LCY8", {
         anonymize_ip: true, // KVKK/GDPR IP anonymization
-        cookie_flags: 'SameSite=None;Secure'
+        cookie_flags: "SameSite=None;Secure",
       });
     };
   };
@@ -167,14 +188,14 @@ export default function App() {
   const handleAcceptCookies = () => {
     localStorage.setItem("crossteam_cookies_accepted", "true");
     setShowCookieBanner(false);
-    
+
     // 1. Initialize PostHog
     if (window.posthog && typeof window.posthog.init === "function") {
-      window.posthog.init('phc_ovwqcBpEruZLKkJ8LHMSWyZ8S5YoypRojodazUzVZ6bo', {
-        api_host: 'https://eu.i.posthog.com',
-        persistence: 'localStorage',
+      window.posthog.init("phc_ovwqcBpEruZLKkJ8LHMSWyZ8S5YoypRojodazUzVZ6bo", {
+        api_host: "https://eu.i.posthog.com",
+        persistence: "localStorage",
         autocapture: false,
-        capture_pageview: true
+        capture_pageview: true,
       });
     }
 
@@ -225,14 +246,15 @@ export default function App() {
   const handleLogoClick = () => {
     if (screen === "AUTH") return;
     if (screen === "ARENA") {
-      const confirmLeave = window.confirm("Are you sure you want to exit the game arena? Your current match progress will be lost.");
+      const confirmLeave = window.confirm(
+        "Are you sure you want to exit the game arena? Your current match progress will be lost.",
+      );
       if (!confirmLeave) return;
       leaveArena();
     } else {
       setScreen("MENU");
     }
   };
-
 
   // 1. Two-way bridge: Socket screen state change triggers URL navigation
   useEffect(() => {
@@ -412,8 +434,12 @@ export default function App() {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen bg-brand-dark text-brand-light">
         <div className="glass-panel p-8 rounded-3xl flex flex-col items-center gap-4 border border-brand-primary/20 shadow-[0_0_50px_rgba(16,185,129,0.15)] animate-pulse max-w-sm w-full text-center">
-          <div className="bg-brand-primary/20 text-brand-primary p-4 rounded-2xl animate-spin-slow">
-            <Shield className="w-10 h-10 fill-brand-primary/10 text-brand-primary" />
+          <div className="animate-pulse">
+            <img 
+              src="/assets/logo.png" 
+              alt="CrossTeam Clash Logo" 
+              className="w-24 h-24 object-contain" 
+            />
           </div>
           <div>
             <h2 className="text-xl font-black uppercase tracking-widest text-emerald-500">
@@ -476,7 +502,7 @@ export default function App() {
                   <p className="text-brand-textMuted text-xs mt-0.5 sm:mt-1">
                     {isCustomRoom && customSettings?.gameMode === "survival"
                       ? "Successfully won the survival struggle!"
-                      : `First to reach ${isCustomRoom ? (customSettings?.targetScore || 3) : 3} victories`}
+                      : `First to reach ${isCustomRoom ? customSettings?.targetScore || 3 : 3} victories`}
                   </p>
                 </div>
               </>
@@ -488,7 +514,8 @@ export default function App() {
               if (isGuestSession) {
                 return (
                   <div className="w-full bg-amber-500/10 border border-amber-500/30 text-amber-300 p-3 sm:p-3.5 rounded-2xl text-xs font-bold leading-relaxed shadow-sm">
-                    📢 Guest Session: MMR and stats updates are locked. Please register to save progress!
+                    📢 Guest Session: MMR and stats updates are locked. Please
+                    register to save progress!
                   </div>
                 );
               } else if (matchStats) {
@@ -634,9 +661,11 @@ export default function App() {
               : ""
           }`}
         >
-          <div className="bg-brand-primary p-1.5 sm:p-2 rounded-lg sm:rounded-xl text-white shadow-[0_4px_12px_rgba(22,163,74,0.25)]">
-            <Shield className="w-4.5 h-4.5 sm:w-5 sm:h-5 fill-white" />
-          </div>
+          <img 
+            src="/assets/logo.png" 
+            alt="CrossTeam Clash Logo" 
+            className="w-10 h-10 sm:w-14 sm:h-14 object-contain drop-shadow-[0_0_8px_rgba(16,185,129,0.3)]" 
+          />
           <div>
             <h1 className="font-extrabold text-sm sm:text-xl tracking-wider uppercase text-brand-light flex items-center gap-1">
               CrossTeam<span className="text-brand-secondary">Clash</span>
@@ -681,14 +710,18 @@ export default function App() {
               title={soundEnabled ? "Mute sounds" : "Enable sounds"}
               id="sound-toggle-btn"
             >
-              {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+              {soundEnabled ? (
+                <Volume2 className="w-4 h-4" />
+              ) : (
+                <VolumeX className="w-4 h-4" />
+              )}
             </button>
           )}
 
           {screen !== "AUTH" && selfName && (
             <>
               <div className="h-5 w-px bg-brand-border/40 sm:block hidden" />
-              <div 
+              <div
                 onClick={(e) => {
                   e.stopPropagation();
                   setIsProfileMenuOpen(!isProfileMenuOpen);
@@ -706,25 +739,33 @@ export default function App() {
                       {selfName}
                     </span>
                     <span className="text-[9px] text-brand-textMuted leading-none font-bold uppercase tracking-widest">
-                      {isGuestSession ? "Guest" : (
+                      {isGuestSession ? (
+                        "Guest"
+                      ) : (
                         <>
                           {user?.league || "Bronze V"}
                           {user?.level ? (
-                            <span className="ml-1.5 text-amber-400">· Lv.{user.level}</span>
+                            <span className="ml-1.5 text-amber-400">
+                              · Lv.{user.level}
+                            </span>
                           ) : null}
                         </>
                       )}
                     </span>
                   </div>
-                  <ChevronDown className={`w-3.5 h-3.5 transition-all duration-300 ${isProfileMenuOpen ? 'rotate-180 text-brand-light' : 'text-brand-textMuted'} group-hover:text-brand-light group-hover:rotate-180`} />
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-all duration-300 ${isProfileMenuOpen ? "rotate-180 text-brand-light" : "text-brand-textMuted"} group-hover:text-brand-light group-hover:rotate-180`}
+                  />
                 </div>
 
                 {/* Dropdown Menu (Click-to-Open & Hover Fallback) */}
-                <div className={`absolute right-0 top-full mt-2 w-48 bg-brand-dark/95 border border-brand-border/60 backdrop-blur-md rounded-2xl shadow-2xl p-2 flex flex-col gap-1 transition-all duration-300 origin-top-right z-50 text-left before:absolute before:-top-2 before:left-0 before:right-0 before:h-2 before:content-[''] ${
-                  isProfileMenuOpen 
-                    ? "opacity-100 scale-100 pointer-events-auto" 
-                    : "opacity-0 scale-95 pointer-events-none"
-                } group-hover:opacity-100 group-hover:scale-100 group-hover:pointer-events-auto`}>
+                <div
+                  className={`absolute right-0 top-full mt-2 w-48 bg-brand-dark/95 border border-brand-border/60 backdrop-blur-md rounded-2xl shadow-2xl p-2 flex flex-col gap-1 transition-all duration-300 origin-top-right z-50 text-left before:absolute before:-top-2 before:left-0 before:right-0 before:h-2 before:content-[''] ${
+                    isProfileMenuOpen
+                      ? "opacity-100 scale-100 pointer-events-auto"
+                      : "opacity-0 scale-95 pointer-events-none"
+                  } group-hover:opacity-100 group-hover:scale-100 group-hover:pointer-events-auto`}
+                >
                   <button
                     onClick={() => setScreen("PROFILE")}
                     className="w-full text-left px-3 py-2.5 text-xs font-bold text-slate-350 hover:text-white hover:bg-brand-primary/10 rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
@@ -733,7 +774,9 @@ export default function App() {
                     <span>Profile Details</span>
                   </button>
                   <button
-                    onClick={() => alert("Game settings and preferences coming soon!")}
+                    onClick={() =>
+                      alert("Game settings and preferences coming soon!")
+                    }
                     className="w-full text-left px-3 py-2.5 text-xs font-bold text-slate-350 hover:text-white hover:bg-brand-primary/10 rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
                   >
                     <Settings className="w-3.5 h-3.5 text-brand-accent" />
@@ -757,101 +800,127 @@ export default function App() {
       {/* Screen Render */}
       {/* Screen Render */}
       <Routes>
-        <Route path="/auth" element={<AuthScreen onAuthSuccess={loginUser} onGuestLogin={loginAsGuest} />} />
-        <Route path="/menu" element={
-          <MainMenu
-            selfName={selfName}
-            onSetName={setName}
-            isSearching={isSearching}
-            onStartMatchmaking={startMatchmaking}
-            onCancelMatchmaking={cancelMatchmaking}
-            isSearchingRanked={isSearchingRanked}
-            onStartRankedMatchmaking={startRankedMatchmaking}
-            onCancelRankedMatchmaking={cancelRankedMatchmaking}
-            onlineCount={onlineCount}
-            user={user}
-            isGuestSession={isGuestSession}
-            logoutUser={logoutUser}
-            setScreen={setScreen}
-            isCustomRoom={isCustomRoom}
-            customRoomCode={customRoomCode}
-            customSettings={customSettings}
-            onCreateCustomRoom={createCustomRoom}
-            onJoinCustomRoom={joinCustomRoom}
-            setCustomRoomCode={setCustomRoomCode}
-          />
-        } />
-        <Route path="/leaderboard" element={<LeaderboardScreen onBack={() => setScreen("MENU")} />} />
-        <Route path="/singleplayer" element={
-          <SinglePlayer
-            user={user}
-            isGuestSession={isGuestSession}
-            selfName={selfName}
-            setUser={setUser}
-            onBack={() => setScreen("MENU")}
-          />
-        } />
-        <Route path="/daily" element={
-          <DailyChallenge
-            user={user}
-            isGuestSession={isGuestSession}
-            selfName={selfName}
-            onBack={() => setScreen("MENU")}
-          />
-        } />
-        <Route path="/puzzle" element={
-          <CareerPuzzle
-            user={user}
-            isGuestSession={isGuestSession}
-            selfName={selfName}
-            setUser={setUser}
-            onBack={() => setScreen("MENU")}
-          />
-        } />
-        <Route path="/profile" element={
-          showAnalytics ? (
-            <AnalyticsDashboard onBack={() => setShowAnalytics(false)} />
-          ) : (
-            <ProfileDetail
+        <Route
+          path="/auth"
+          element={
+            <AuthScreen onAuthSuccess={loginUser} onGuestLogin={loginAsGuest} />
+          }
+        />
+        <Route
+          path="/menu"
+          element={
+            <MainMenu
               selfName={selfName}
+              onSetName={setName}
+              isSearching={isSearching}
+              onStartMatchmaking={startMatchmaking}
+              onCancelMatchmaking={cancelMatchmaking}
+              isSearchingRanked={isSearchingRanked}
+              onStartRankedMatchmaking={startRankedMatchmaking}
+              onCancelRankedMatchmaking={cancelRankedMatchmaking}
+              onlineCount={onlineCount}
               user={user}
               isGuestSession={isGuestSession}
-              nameInput={nameInput}
-              setNameInput={setNameInput}
-              isEditingName={isEditingName}
-              setIsEditingName={setIsEditingName}
-              handleSaveName={handleSaveName}
-              onBack={() => setScreen("MENU")}
-              onSignUpLogin={logoutUser}
-              onShowAnalytics={() => setShowAnalytics(true)}
-              onDeleteAccount={() => setShowDeleteModal(true)}
+              logoutUser={logoutUser}
+              setScreen={setScreen}
+              isCustomRoom={isCustomRoom}
+              customRoomCode={customRoomCode}
+              customSettings={customSettings}
+              onCreateCustomRoom={createCustomRoom}
+              onJoinCustomRoom={joinCustomRoom}
+              setCustomRoomCode={setCustomRoomCode}
             />
-          )
-        } />
-        <Route path="/arena" element={
-          <GameArena
-            gameState={gameState}
-            timerSeconds={timerSeconds}
-            allPlayers={allPlayers}
-            onSubmitGuess={submitGuess}
-            onSkipRound={skipRound}
-            roundResult={roundResult}
-            selfSocketId={selfSocketId}
-            skipVotes={skipVotes}
-            allTeams={allTeams}
-            pendingTeams={pendingTeams}
-            selfName={selfName}
-            onSubmitTeam={submitTeam}
-            onSetName={setName}
-            isSelfLocked={isSelfLocked}
-            players={players}
-            logs={logs}
-            onLeaveArena={leaveArena}
-            isCustomRoom={isCustomRoom}
-            customSettings={customSettings}
-            lobbyTimerSeconds={lobbyTimerSeconds}
-          />
-        } />
+          }
+        />
+        <Route
+          path="/leaderboard"
+          element={<LeaderboardScreen onBack={() => setScreen("MENU")} />}
+        />
+        <Route
+          path="/singleplayer"
+          element={
+            <SinglePlayer
+              user={user}
+              isGuestSession={isGuestSession}
+              selfName={selfName}
+              setUser={setUser}
+              onBack={() => setScreen("MENU")}
+            />
+          }
+        />
+        <Route
+          path="/daily"
+          element={
+            <DailyChallenge
+              user={user}
+              isGuestSession={isGuestSession}
+              selfName={selfName}
+              onBack={() => setScreen("MENU")}
+            />
+          }
+        />
+        <Route
+          path="/puzzle"
+          element={
+            <CareerPuzzle
+              user={user}
+              isGuestSession={isGuestSession}
+              selfName={selfName}
+              setUser={setUser}
+              onBack={() => setScreen("MENU")}
+            />
+          }
+        />
+        <Route
+          path="/profile"
+          element={
+            showAnalytics ? (
+              <AnalyticsDashboard onBack={() => setShowAnalytics(false)} />
+            ) : (
+              <ProfileDetail
+                selfName={selfName}
+                user={user}
+                isGuestSession={isGuestSession}
+                nameInput={nameInput}
+                setNameInput={setNameInput}
+                isEditingName={isEditingName}
+                setIsEditingName={setIsEditingName}
+                handleSaveName={handleSaveName}
+                onBack={() => setScreen("MENU")}
+                onSignUpLogin={logoutUser}
+                onShowAnalytics={() => setShowAnalytics(true)}
+                onDeleteAccount={() => setShowDeleteModal(true)}
+              />
+            )
+          }
+        />
+        <Route
+          path="/arena"
+          element={
+            <GameArena
+              gameState={gameState}
+              timerSeconds={timerSeconds}
+              allPlayers={allPlayers}
+              onSubmitGuess={submitGuess}
+              onSkipRound={skipRound}
+              roundResult={roundResult}
+              selfSocketId={selfSocketId}
+              skipVotes={skipVotes}
+              allTeams={allTeams}
+              pendingTeams={pendingTeams}
+              selfName={selfName}
+              onSubmitTeam={submitTeam}
+              onSetName={setName}
+              isSelfLocked={isSelfLocked}
+              players={players}
+              logs={logs}
+              onLeaveArena={leaveArena}
+              isCustomRoom={isCustomRoom}
+              customSettings={customSettings}
+              lobbyTimerSeconds={lobbyTimerSeconds}
+            />
+          }
+        />
         {/* Default Fallback Redirect */}
         <Route path="*" element={<Navigate to="/menu" replace />} />
       </Routes>
@@ -859,9 +928,7 @@ export default function App() {
       {/* Premium Footer */}
       <footer className="border-t border-brand-border/30 bg-brand-dark/20 text-center py-6 text-xs text-brand-textMuted mt-auto relative z-30">
         <div className="max-w-5xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <p>
-            © 2026 CrossTeam Clash. Production v1.0.4
-          </p>
+          <p>© 2026 CrossTeam Clash. Production v1.0.4</p>
           <div className="flex gap-4 sm:gap-6 font-bold uppercase tracking-wider text-[10px]">
             <button
               onClick={() => setActiveModal("tos")}
@@ -913,24 +980,56 @@ export default function App() {
                 </h3>
                 <div className="h-px bg-brand-border/40 my-1" />
                 <p className="text-sm font-semibold text-brand-light">
-                  Welcome to CrossTeam Clash. By accessing or playing our game, you agree to comply with and be bound by the following terms of use:
+                  Welcome to CrossTeam Clash. By accessing or playing our game,
+                  you agree to comply with and be bound by the following terms
+                  of use:
                 </p>
                 <div className="flex flex-col gap-3.5 text-xs text-brand-textMuted leading-relaxed max-h-[50vh] overflow-y-auto pr-3 scrollbar-thin">
                   <div className="flex flex-col gap-1">
-                    <h4 className="font-extrabold text-brand-light uppercase text-[11px] tracking-wider">1. Acceptable Use Policy</h4>
-                    <p>You agree to play the game fairly. Cheating, abusing bugs, using automated bots, data scraping, or attempting to reverse engineer the application or database is strictly prohibited.</p>
+                    <h4 className="font-extrabold text-brand-light uppercase text-[11px] tracking-wider">
+                      1. Acceptable Use Policy
+                    </h4>
+                    <p>
+                      You agree to play the game fairly. Cheating, abusing bugs,
+                      using automated bots, data scraping, or attempting to
+                      reverse engineer the application or database is strictly
+                      prohibited.
+                    </p>
                   </div>
                   <div className="flex flex-col gap-1">
-                    <h4 className="font-extrabold text-brand-light uppercase text-[11px] tracking-wider">2. Account Management</h4>
-                    <p>To access ranked match queues and save statistics (MMR, division rating), you must register an account. Each human is allowed one active profile. Sharing account credentials is discouraged. We reserve the right to suspend or terminate accounts suspected of cheating.</p>
+                    <h4 className="font-extrabold text-brand-light uppercase text-[11px] tracking-wider">
+                      2. Account Management
+                    </h4>
+                    <p>
+                      To access ranked match queues and save statistics (MMR,
+                      division rating), you must register an account. Each human
+                      is allowed one active profile. Sharing account credentials
+                      is discouraged. We reserve the right to suspend or
+                      terminate accounts suspected of cheating.
+                    </p>
                   </div>
                   <div className="flex flex-col gap-1">
-                    <h4 className="font-extrabold text-brand-light uppercase text-[11px] tracking-wider">3. Intellectual Property Rights</h4>
-                    <p>All coding, graphics, design assets, gameplay mechanics, and compiled football trivia questions are copyright-protected intellectual property of CrossTeam Clash. You may not distribute or repurpose this data without authorization.</p>
+                    <h4 className="font-extrabold text-brand-light uppercase text-[11px] tracking-wider">
+                      3. Intellectual Property Rights
+                    </h4>
+                    <p>
+                      All coding, graphics, design assets, gameplay mechanics,
+                      and compiled football trivia questions are
+                      copyright-protected intellectual property of CrossTeam
+                      Clash. You may not distribute or repurpose this data
+                      without authorization.
+                    </p>
                   </div>
                   <div className="flex flex-col gap-1">
-                    <h4 className="font-extrabold text-brand-light uppercase text-[11px] tracking-wider">4. Limitation of Liability</h4>
-                    <p>The game is provided "as is" and "as available". We do not guarantee uninterrupted server uptime or database persistence. We are not liable for any issues arising from network disconnects or loss of MMR points during matches.</p>
+                    <h4 className="font-extrabold text-brand-light uppercase text-[11px] tracking-wider">
+                      4. Limitation of Liability
+                    </h4>
+                    <p>
+                      The game is provided "as is" and "as available". We do not
+                      guarantee uninterrupted server uptime or database
+                      persistence. We are not liable for any issues arising from
+                      network disconnects or loss of MMR points during matches.
+                    </p>
                   </div>
                 </div>
               </div>
@@ -943,24 +1042,57 @@ export default function App() {
                 </h3>
                 <div className="h-px bg-brand-border/40 my-1" />
                 <p className="text-sm font-semibold text-brand-light">
-                  This document serves as our privacy policy under global data protection laws (GDPR) and the Turkish Protection of Personal Data Law (KVKK Article 10):
+                  This document serves as our privacy policy under global data
+                  protection laws (GDPR) and the Turkish Protection of Personal
+                  Data Law (KVKK Article 10):
                 </p>
                 <div className="flex flex-col gap-3.5 text-xs text-brand-textMuted leading-relaxed max-h-[50vh] overflow-y-auto pr-3 scrollbar-thin">
                   <div className="flex flex-col gap-1">
-                    <h4 className="font-extrabold text-brand-light uppercase text-[11px] tracking-wider">1. Stored Personal Data</h4>
-                    <p>We only collect and process minimal data necessary for core gameplay and authentication: your self-selected username, password hash, email address (optional, used solely for secure OTP account verification and password resets), and statistics (wins, losses, MMR, highscores).</p>
+                    <h4 className="font-extrabold text-brand-light uppercase text-[11px] tracking-wider">
+                      1. Stored Personal Data
+                    </h4>
+                    <p>
+                      We only collect and process minimal data necessary for
+                      core gameplay and authentication: your self-selected
+                      username, password hash, email address (optional, used
+                      solely for secure OTP account verification and password
+                      resets), and statistics (wins, losses, MMR, highscores).
+                    </p>
                   </div>
                   <div className="flex flex-col gap-1">
-                    <h4 className="font-extrabold text-brand-light uppercase text-[11px] tracking-wider">2. Legal Ground & Data Usage</h4>
-                    <p>Data processing is based on contractual necessity to provide user account access. We use this data to perform matchmaking, display global leaderboards, verify identity via OTP, and keep records of game progress.</p>
+                    <h4 className="font-extrabold text-brand-light uppercase text-[11px] tracking-wider">
+                      2. Legal Ground & Data Usage
+                    </h4>
+                    <p>
+                      Data processing is based on contractual necessity to
+                      provide user account access. We use this data to perform
+                      matchmaking, display global leaderboards, verify identity
+                      via OTP, and keep records of game progress.
+                    </p>
                   </div>
                   <div className="flex flex-col gap-1">
-                    <h4 className="font-extrabold text-brand-light uppercase text-[11px] tracking-wider">3. Sharing & Security</h4>
-                    <p>We do not share, sell, or rent your personal information to third parties. Passwords are encrypted using secure, industry-standard cryptographic hashing algorithms. Authentication tokens are transmitted via secure session cookies to protect your access.</p>
+                    <h4 className="font-extrabold text-brand-light uppercase text-[11px] tracking-wider">
+                      3. Sharing & Security
+                    </h4>
+                    <p>
+                      We do not share, sell, or rent your personal information
+                      to third parties. Passwords are encrypted using secure,
+                      industry-standard cryptographic hashing algorithms.
+                      Authentication tokens are transmitted via secure session
+                      cookies to protect your access.
+                    </p>
                   </div>
                   <div className="flex flex-col gap-1">
-                    <h4 className="font-extrabold text-brand-light uppercase text-[11px] tracking-wider">4. Your Rights (GDPR & KVKK Art. 11)</h4>
-                    <p>You have the absolute right to view, correct, or update your information. You also have the right to request deletion of your account. We provide a direct "Delete Account" option under your Player Profile that immediately removes all your user data from our databases.</p>
+                    <h4 className="font-extrabold text-brand-light uppercase text-[11px] tracking-wider">
+                      4. Your Rights (GDPR & KVKK Art. 11)
+                    </h4>
+                    <p>
+                      You have the absolute right to view, correct, or update
+                      your information. You also have the right to request
+                      deletion of your account. We provide a direct "Delete
+                      Account" option under your Player Profile that immediately
+                      removes all your user data from our databases.
+                    </p>
                   </div>
                 </div>
               </div>
@@ -973,27 +1105,65 @@ export default function App() {
                 </h3>
                 <div className="h-px bg-brand-border/40 my-1" />
                 <p className="text-sm font-semibold text-brand-light">
-                  We use cookies and browser local storage to deliver core game functionality. Below is a detailed list of how we use these storage objects:
+                  We use cookies and browser local storage to deliver core game
+                  functionality. Below is a detailed list of how we use these
+                  storage objects:
                 </p>
                 <div className="flex flex-col gap-3.5 text-xs text-brand-textMuted leading-relaxed max-h-[50vh] overflow-y-auto pr-3 scrollbar-thin">
                   <div className="flex flex-col gap-1">
-                    <h4 className="font-extrabold text-brand-light uppercase text-[11px] tracking-wider">1. Secure Session Cookie</h4>
-                    <p><strong>token</strong>: Stores your encrypted session credentials. It is transmitted securely, ensuring your account authentication remains protected.</p>
+                    <h4 className="font-extrabold text-brand-light uppercase text-[11px] tracking-wider">
+                      1. Secure Session Cookie
+                    </h4>
+                    <p>
+                      <strong>token</strong>: Stores your encrypted session
+                      credentials. It is transmitted securely, ensuring your
+                      account authentication remains protected.
+                    </p>
                   </div>
                   <div className="flex flex-col gap-1">
-                    <h4 className="font-extrabold text-brand-light uppercase text-[11px] tracking-wider">2. Essential Browser LocalStorage Keys</h4>
-                    <p>We store basic game states directly in your browser's local storage. These do not track your browsing habits and are strictly functional:</p>
+                    <h4 className="font-extrabold text-brand-light uppercase text-[11px] tracking-wider">
+                      2. Essential Browser LocalStorage Keys
+                    </h4>
+                    <p>
+                      We store basic game states directly in your browser's
+                      local storage. These do not track your browsing habits and
+                      are strictly functional:
+                    </p>
                     <ul className="list-disc pl-5 flex flex-col gap-1 mt-1">
-                      <li><code>crossteam_cookies_accepted</code>: Remembers your cookie preference banner selection so it doesn't pop up repeatedly.</li>
-                      <li><code>crossteam_daily_challenge_[date]</code>: Saves your daily challenge completion status to prevent duplicate plays.</li>
-                      <li><code>crossteam_daily_stats</code>: Tracks your consecutive daily solved streak record.</li>
-                      <li><code>crossteam_singleplayer_highscore</code>: Stores your best offline singleplayer game scores.</li>
-                      <li><code>crossteam_puzzle_best_streak</code>: Stores your highest consecutive career puzzle streak record.</li>
+                      <li>
+                        <code>crossteam_cookies_accepted</code>: Remembers your
+                        cookie preference banner selection so it doesn't pop up
+                        repeatedly.
+                      </li>
+                      <li>
+                        <code>crossteam_daily_challenge_[date]</code>: Saves
+                        your daily challenge completion status to prevent
+                        duplicate plays.
+                      </li>
+                      <li>
+                        <code>crossteam_daily_stats</code>: Tracks your
+                        consecutive daily solved streak record.
+                      </li>
+                      <li>
+                        <code>crossteam_singleplayer_highscore</code>: Stores
+                        your best offline singleplayer game scores.
+                      </li>
+                      <li>
+                        <code>crossteam_puzzle_best_streak</code>: Stores your
+                        highest consecutive career puzzle streak record.
+                      </li>
                     </ul>
                   </div>
                   <div className="flex flex-col gap-1">
-                    <h4 className="font-extrabold text-brand-light uppercase text-[11px] tracking-wider">3. Manage Cookie Consent</h4>
-                    <p>Since we do not utilize any third-party tracking or advertising cookies, all stored items are categorized as Strictly Necessary. You can clear these at any time by clearing your browser cache/cookies.</p>
+                    <h4 className="font-extrabold text-brand-light uppercase text-[11px] tracking-wider">
+                      3. Manage Cookie Consent
+                    </h4>
+                    <p>
+                      Since we do not utilize any third-party tracking or
+                      advertising cookies, all stored items are categorized as
+                      Strictly Necessary. You can clear these at any time by
+                      clearing your browser cache/cookies.
+                    </p>
                   </div>
                 </div>
               </div>
@@ -1022,7 +1192,9 @@ export default function App() {
                   Cookie & Privacy Consent
                 </h4>
                 <p className="text-[11px] text-brand-textMuted font-medium leading-relaxed mt-1">
-                  We use cookies and browser local storage to save your login session, highscores, and daily solve streaks. No advertising or tracking cookies are used.
+                  We use cookies and browser local storage to save your login
+                  session, highscores, and daily solve streaks. No advertising
+                  or tracking cookies are used.
                 </p>
               </div>
             </div>
@@ -1060,10 +1232,13 @@ export default function App() {
                 Permanently Delete Account?
               </h3>
               <p className="text-xs text-brand-textMuted font-semibold leading-relaxed mt-1">
-                Are you absolutely sure you want to delete your account? This action is permanent and cannot be undone. All your ratings, MMR progress, win/loss stats, and profile information will be deleted from the database forever.
+                Are you absolutely sure you want to delete your account? This
+                action is permanent and cannot be undone. All your ratings, MMR
+                progress, win/loss stats, and profile information will be
+                deleted from the database forever.
               </p>
             </div>
-            
+
             <div className="flex gap-3 mt-2">
               <button
                 onClick={() => setShowDeleteModal(false)}
