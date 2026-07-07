@@ -196,6 +196,30 @@ function getLeagueByMMR(mmr) {
   return "Gold I";
 }
 
+// Helper to verify Cloudflare Turnstile token
+async function verifyTurnstile(token, ip) {
+  const secretKey = process.env.TURNSTILE_SECRET_KEY;
+  if (!secretKey) {
+    // Developer friendly fallback: if secret key is not set, allow connection (prints warning)
+    console.warn("[Turnstile Warning] TURNSTILE_SECRET_KEY is not defined in environment. Skipping token verification.");
+    return true;
+  }
+
+  try {
+    const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: `secret=${encodeURIComponent(secretKey)}&response=${encodeURIComponent(token)}&remoteip=${encodeURIComponent(ip)}`
+    });
+    
+    const outcome = await response.json();
+    return outcome.success === true;
+  } catch (err) {
+    console.error("[Turnstile Error] Failed to contact Cloudflare verification API:", err.message);
+    return false;
+  }
+}
+
 // Socket.io Middleware to authenticate connection handshake cookies
 io.use((socket, next) => {
   const cookieHeader = socket.request.headers.cookie;
@@ -210,6 +234,12 @@ io.use((socket, next) => {
       : `Guest ${playerCounter++}`;
   };
 
+  const turnstileToken = 
+    (socket.handshake.auth && socket.handshake.auth.turnstileToken) ||
+    (socket.handshake.query && socket.handshake.query.turnstileToken);
+
+  const ip = socket.handshake.headers['x-forwarded-for'] || socket.handshake.address;
+
   if (cookieHeader) {
     const parsedCookie = cookieHeader
       .split(";")
@@ -221,9 +251,13 @@ io.use((socket, next) => {
   }
 
   if (token) {
-    jwt.verify(token, JWT_SECRET, (err, decodedUser) => {
+    jwt.verify(token, JWT_SECRET, async (err, decodedUser) => {
       if (err) {
-        // Fallback to Guest if token is invalid
+        // Fallback to Guest if token is invalid - REQUIRES Turnstile verification!
+        const isValid = await verifyTurnstile(turnstileToken, ip);
+        if (!isValid) {
+          return next(new Error("Security verification failed. Please refresh the page and try again."));
+        }
         socket.userId = null;
         socket.username = getGuestName();
         socket.isGuest = true;
@@ -239,15 +273,22 @@ io.use((socket, next) => {
       next();
     });
   } else {
-    // Fallback to Guest if no token provided (allows low-friction onboarding)
-    socket.userId = null;
-    socket.username = getGuestName();
-    socket.isGuest = true;
-    socket.mmr = 1000;
-    socket.league = "Bronze V";
-    socket.wins = 0;
-    socket.losses = 0;
-    next();
+    // Fallback to Guest if no token provided (allows low-friction onboarding) - REQUIRES Turnstile verification!
+    verifyTurnstile(turnstileToken, ip).then((isValid) => {
+      if (!isValid) {
+        return next(new Error("Security verification failed. Please refresh the page and try again."));
+      }
+      socket.userId = null;
+      socket.username = getGuestName();
+      socket.isGuest = true;
+      socket.mmr = 1000;
+      socket.league = "Bronze V";
+      socket.wins = 0;
+      socket.losses = 0;
+      next();
+    }).catch(err => {
+      next(new Error("Security verification error."));
+    });
   }
 });
 

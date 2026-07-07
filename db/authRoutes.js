@@ -73,8 +73,22 @@ function validatePassword(password) {
   if (/^(.)\1+$/.test(p)) {
     return "Password cannot consist of identical repeated characters.";
   }
-  
   return null;
+}
+
+function escapeHtml(str) {
+  if (typeof str !== "string") return str;
+  return str.replace(/[&<>"'/]/g, (match) => {
+    const escapeMap = {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#x27;",
+      "/": "&#x2F;"
+    };
+    return escapeMap[match];
+  });
 }
 
 async function sendOtpEmail(email, username, otpCode, type) {
@@ -103,6 +117,8 @@ async function sendOtpEmail(email, username, otpCode, type) {
       ? "Activate Your CrossTeam Clash Account" 
       : "Reset Your CrossTeam Clash Password";
 
+    const safeUsername = escapeHtml(username);
+
     const htmlContent = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e1e8ed; border-radius: 12px; background-color: #fafbfc;">
         <div style="text-align: center; border-bottom: 2px solid #10b981; padding-bottom: 15px;">
@@ -110,7 +126,7 @@ async function sendOtpEmail(email, username, otpCode, type) {
           <p style="color: #657786; margin: 5px 0 0 0; font-size: 12px; font-weight: bold; text-transform: uppercase;">Football Grid Arena</p>
         </div>
         <div style="padding: 20px 10px; color: #292f33; line-height: 1.6;">
-          <p>Hello <strong>${username}</strong>,</p>
+          <p>Hello <strong>${safeUsername}</strong>,</p>
           <p>Thank you for playing CrossTeam Clash! Here is your 6-digit verification code:</p>
           <div style="background-color: #f1f3f4; border: 1px dashed #10b981; text-align: center; padding: 15px; margin: 20px 0; border-radius: 8px;">
             <span style="font-size: 32px; font-weight: 900; letter-spacing: 5px; color: #10b981;">${otpCode}</span>

@@ -22,6 +22,7 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
   const [email, setEmail] = useState("");
   const [resetToken, setResetToken] = useState("");
   const [guestName, setGuestName] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
   const [isGuestMode, setIsGuestMode] = useState(false);
   const [googleClientId, setGoogleClientId] = useState("");
   const [otp, setOtp] = useState("");
@@ -30,6 +31,36 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
   const [loading, setLoading] = useState(false);
   const [otpCountdown, setOtpCountdown] = useState(120);
   const [isOtpExpired, setIsOtpExpired] = useState(false);
+
+  // Auto-render Turnstile widget for guest login flow
+  useEffect(() => {
+    let interval;
+    if (isGuestMode) {
+      const renderWidget = () => {
+        if (window.turnstile) {
+          const container = document.getElementById("turnstile-container");
+          if (container && container.childNodes.length === 0) {
+            window.turnstile.render("#turnstile-container", {
+              sitekey: import.meta.env.VITE_TURNSTILE_SITE_KEY || "1x00000000000000000000AA",
+              callback: (token) => {
+                setTurnstileToken(token);
+              },
+            });
+            clearInterval(interval);
+          }
+        }
+      };
+
+      renderWidget();
+      interval = setInterval(renderWidget, 500);
+    } else {
+      setTurnstileToken("");
+    }
+
+    return () => {
+      if (interval) clearInterval(interval);
+    };
+  }, [isGuestMode]);
 
   const guestInputRef = useRef(null);
 
@@ -462,7 +493,11 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
   const handleGuestSubmit = (e) => {
     e.preventDefault();
     if (guestName.trim()) {
-      onGuestLogin(guestName.trim());
+      if (!turnstileToken) {
+        alert("Please complete the security verification first.");
+        return;
+      }
+      onGuestLogin(guestName.trim(), turnstileToken);
     }
   };
 
@@ -519,9 +554,14 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
               />
             </div>
 
+            {/* Cloudflare Turnstile Security Widget */}
+            <div className="flex justify-center my-1.5 min-h-[65px]">
+              <div id="turnstile-container"></div>
+            </div>
+
             <button
               type="submit"
-              disabled={!guestName.trim()}
+              disabled={!guestName.trim() || !turnstileToken}
               className="btn-neon-primary rounded-xl py-2.5 sm:py-3.5 text-xs font-black uppercase tracking-wider mt-1 sm:mt-2 cursor-pointer flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <PlayCircle className="w-4.5 h-4.5" /> Join Arena

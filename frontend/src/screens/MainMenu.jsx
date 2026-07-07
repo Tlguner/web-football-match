@@ -18,6 +18,7 @@ import {
   BookOpen,
   X
 } from "lucide-react";
+import CustomLobbyWaiting from "../components/arena/CustomLobbyWaiting";
 
 // Curated Daily Football Quotes
 const FOOTBALL_QUOTES = [
@@ -81,10 +82,12 @@ export default function MainMenu({
   onCreateCustomRoom,
   onJoinCustomRoom,
   setCustomRoomCode,
+  onLeaveArena,
 }) {
   // Custom Lobby local states
   const [isCustomModalOpen, setIsCustomModalOpen] = useState(false);
   const [isJoinModalOpen, setIsJoinModalOpen] = useState(false);
+  const [joinError, setJoinError] = useState("");
   const [customGameMode, setCustomGameMode] = useState("classic"); // 'classic' or 'survival'
   const [customRegionFilter, setCustomRegionFilter] = useState(["all"]); // Array of selected continents
   const [showAllLeagues, setShowAllLeagues] = useState(false);
@@ -165,6 +168,19 @@ export default function MainMenu({
     spHighscore = user?.singleplayer_highscore || 0;
   }
 
+  if (isCustomRoom) {
+    return (
+      <CustomLobbyWaiting
+        customRoomCode={customRoomCode}
+        customSettings={customSettings}
+        selfName={selfName}
+        onLeaveArena={onLeaveArena}
+        copied={copied}
+        onCopyCode={handleCopyCode}
+      />
+    );
+  }
+
   return (
     <div className="flex-1 w-full max-w-5xl mx-auto flex flex-col justify-start py-8 px-4 md:px-6 relative z-20 animate-scale-in gap-8">
       
@@ -178,7 +194,7 @@ export default function MainMenu({
           <div className="flex flex-col gap-3 relative z-10">
             <div className="flex items-center gap-2">
               <span className="bg-brand-primary/15 text-brand-primary px-3 py-1 rounded-full text-xs font-black uppercase tracking-widest border border-brand-primary/20 animate-pulse">
-                Live Server v1.0.4
+                Live Server v1.0.5
               </span>
               {onlineCount !== undefined && user?.is_admin === 1 && (
                 <span className="text-xs text-brand-accent font-extrabold uppercase tracking-wider flex items-center gap-1">
@@ -968,6 +984,7 @@ export default function MainMenu({
           onClick={() => {
             setIsJoinModalOpen(false);
             setJoinCodeInput("");
+            setJoinError("");
           }}
           className="fixed inset-0 z-50 overflow-y-auto bg-brand-dark/80 backdrop-blur-md flex justify-center items-start sm:items-center p-2 sm:p-6 animate-fade-in"
         >
@@ -980,6 +997,7 @@ export default function MainMenu({
               onClick={() => {
                 setIsJoinModalOpen(false);
                 setJoinCodeInput("");
+                setJoinError("");
               }}
               className="absolute top-5 right-5 p-2 text-brand-textMuted hover:text-brand-light transition-all rounded-full hover:bg-white/10 cursor-pointer z-50"
               title="Close"
@@ -1000,12 +1018,20 @@ export default function MainMenu({
               <input
                 type="text"
                 value={joinCodeInput}
-                onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
+                onChange={(e) => {
+                  setJoinCodeInput(e.target.value.toUpperCase());
+                  setJoinError("");
+                }}
                 placeholder="E.G. AB12C"
                 maxLength={5}
                 className="w-full bg-brand-dark/70 border-2 border-brand-border text-brand-light rounded-2xl px-4 py-4 text-center text-xl font-black tracking-widest placeholder:text-brand-textMuted/45 placeholder:tracking-normal focus:outline-none focus:border-brand-accent focus:shadow-[0_0_15px_rgba(16,185,129,0.25)] transition-all uppercase"
                 autoFocus
               />
+              {joinError && (
+                <p className="text-[11px] text-rose-300 font-extrabold bg-rose-550/10 border border-rose-500/30 p-2 rounded-xl text-center mt-1 animate-pulse">
+                  ⚠️ {joinError}
+                </p>
+              )}
             </div>
 
             {/* Action buttons */}
@@ -1014,6 +1040,7 @@ export default function MainMenu({
                 onClick={() => {
                   setIsJoinModalOpen(false);
                   setJoinCodeInput("");
+                  setJoinError("");
                 }}
                 className="flex-1 bg-brand-dark/50 hover:bg-brand-dark border-2 border-brand-border text-brand-textMuted hover:text-brand-light rounded-2xl py-3.5 text-sm font-black uppercase tracking-wider transition-all cursor-pointer"
               >
@@ -1025,8 +1052,9 @@ export default function MainMenu({
                     onJoinCustomRoom(joinCodeInput.trim());
                     setIsJoinModalOpen(false);
                     setJoinCodeInput("");
+                    setJoinError("");
                   } else {
-                    alert("Room code must be 5 characters long!");
+                    setJoinError("Room code must be 5 characters long!");
                   }
                 }}
                 className="flex-1 btn-neon-primary rounded-2xl py-3.5 text-sm cursor-pointer"

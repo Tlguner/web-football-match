@@ -119,7 +119,8 @@ export default function useArenaSocket() {
       transports: ["websocket"],
       auth: {
         sessionId: getSessionId(),
-        nickname: isGuestSession ? selfNameRef.current : null
+        nickname: isGuestSession ? selfNameRef.current : null,
+        turnstileToken: isGuestSession ? sessionStorage.getItem("crossteam_clash_turnstile_token") : null
       }
     });
 
@@ -333,6 +334,9 @@ export default function useArenaSocket() {
     socket.on("matchmakingError", (message) => {
       setToast({ message, type: "error" });
       setIsSearchingRanked(false);
+      setTimeout(() => {
+        setToast(null);
+      }, 5000);
     });
 
     socket.on("opponentLeft", () => {
@@ -461,11 +465,14 @@ export default function useArenaSocket() {
     setScreen("MENU");
   };
 
-  const loginAsGuest = (nickname) => {
+  const loginAsGuest = (nickname, turnstileToken) => {
     setUser(null);
     setIsGuestSession(true);
     setSelfName(nickname);
     sessionStorage.setItem("crossteam_clash_guest_name", nickname);
+    if (turnstileToken) {
+      sessionStorage.setItem("crossteam_clash_turnstile_token", turnstileToken);
+    }
     setScreen("MENU");
   };
 
@@ -475,6 +482,7 @@ export default function useArenaSocket() {
       setUser(null);
       setIsGuestSession(false);
       sessionStorage.removeItem("crossteam_clash_guest_name");
+      sessionStorage.removeItem("crossteam_clash_turnstile_token");
       setScreen("AUTH");
       // Reset all game boards
       setMatchWinner(null);
