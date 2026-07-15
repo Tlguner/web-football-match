@@ -135,8 +135,8 @@ app.use(cookieParser());
 app.get("/api/health", async (req, res) => {
   try {
     const database = await db.getDB();
-    // Run quick lightweight query to check SQLite integrity
-    await database.get("SELECT 1");
+    // Run query against actual database table to prevent Supabase inactivity auto-pause
+    await database.get("SELECT 1 FROM players LIMIT 1");
     return res.status(200).json({ status: "healthy", database: "connected" });
   } catch (err) {
     console.error("[Health Check Failure]:", err);
