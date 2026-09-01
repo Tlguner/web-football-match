@@ -505,11 +505,7 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
   const handleGuestSubmit = (e) => {
     e.preventDefault();
     if (guestName.trim()) {
-      if (!turnstileToken) {
-        alert("Please complete the security verification first.");
-        return;
-      }
-      onGuestLogin(guestName.trim(), turnstileToken);
+      onGuestLogin(guestName.trim(), turnstileToken || "");
     }
   };
 
