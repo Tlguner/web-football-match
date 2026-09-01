@@ -32,7 +32,7 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
   const [otpCountdown, setOtpCountdown] = useState(120);
   const [isOtpExpired, setIsOtpExpired] = useState(false);
 
-  // Auto-render Turnstile widget for guest login flow
+  // Auto-render Turnstile widget for guest login flow (with progressive fallback)
   useEffect(() => {
     let interval;
     if (isGuestMode) {
@@ -40,13 +40,25 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
         if (window.turnstile) {
           const container = document.getElementById("turnstile-container");
           if (container && container.childNodes.length === 0) {
-            window.turnstile.render("#turnstile-container", {
-              sitekey: import.meta.env.VITE_TURNSTILE_SITE_KEY || "1x00000000000000000000AA",
-              callback: (token) => {
-                setTurnstileToken(token);
-              },
-            });
-            clearInterval(interval);
+            try {
+              window.turnstile.render("#turnstile-container", {
+                sitekey: import.meta.env.VITE_TURNSTILE_SITE_KEY || "1x00000000000000000000AA",
+                theme: "dark",
+                callback: (token) => {
+                  setTurnstileToken(token);
+                },
+                "error-callback": () => {
+                  console.warn("[Turnstile] Verification failed or network blocked. Gracefully permitting guest entry.");
+                },
+                "expired-callback": () => {
+                  setTurnstileToken("");
+                }
+              });
+              clearInterval(interval);
+            } catch (err) {
+              console.warn("[Turnstile] Render error:", err);
+              clearInterval(interval);
+            }
           }
         }
       };
@@ -561,7 +573,7 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
 
             <button
               type="submit"
-              disabled={!guestName.trim() || !turnstileToken}
+              disabled={!guestName.trim() || loading}
               className="btn-neon-primary rounded-xl py-2.5 sm:py-3.5 text-xs font-black uppercase tracking-wider mt-1 sm:mt-2 cursor-pointer flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <PlayCircle className="w-4.5 h-4.5" /> Join Arena

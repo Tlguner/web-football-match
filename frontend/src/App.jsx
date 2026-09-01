@@ -758,13 +758,13 @@ export default function App() {
                   />
                 </div>
 
-                {/* Dropdown Menu (Click-to-Open & Hover Fallback) */}
+                {/* Dropdown Menu (Click-to-Open) */}
                 <div
                   className={`absolute right-0 top-full mt-2 w-48 bg-brand-dark/95 border border-brand-border/60 backdrop-blur-md rounded-2xl shadow-2xl p-2 flex flex-col gap-1 transition-all duration-300 origin-top-right z-50 text-left before:absolute before:-top-2 before:left-0 before:right-0 before:h-2 before:content-[''] ${
                     isProfileMenuOpen
                       ? "opacity-100 scale-100 pointer-events-auto"
                       : "opacity-0 scale-95 pointer-events-none"
-                  } group-hover:opacity-100 group-hover:scale-100 group-hover:pointer-events-auto`}
+                  }`}
                 >
                   <button
                     onClick={() => setScreen("PROFILE")}
