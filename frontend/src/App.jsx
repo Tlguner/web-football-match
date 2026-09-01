@@ -758,39 +758,44 @@ export default function App() {
                   />
                 </div>
 
-                {/* Dropdown Menu (Click-to-Open) */}
-                <div
-                  className={`absolute right-0 top-full mt-2 w-48 bg-brand-dark/95 border border-brand-border/60 backdrop-blur-md rounded-2xl shadow-2xl p-2 flex flex-col gap-1 transition-all duration-300 origin-top-right z-50 text-left before:absolute before:-top-2 before:left-0 before:right-0 before:h-2 before:content-[''] ${
-                    isProfileMenuOpen
-                      ? "opacity-100 scale-100 pointer-events-auto"
-                      : "opacity-0 scale-95 pointer-events-none"
-                  }`}
-                >
-                  <button
-                    onClick={() => setScreen("PROFILE")}
-                    className="w-full text-left px-3 py-2.5 text-xs font-bold text-slate-350 hover:text-white hover:bg-brand-primary/10 rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
+                {/* Dropdown Menu (Conditionally Rendered) */}
+                {isProfileMenuOpen && (
+                  <div
+                    className="absolute right-0 top-full mt-2 w-48 bg-brand-dark/95 border border-brand-border/60 backdrop-blur-md rounded-2xl shadow-2xl p-2 flex flex-col gap-1 origin-top-right z-50 text-left animate-scale-in"
                   >
-                    <User className="w-3.5 h-3.5 text-brand-primary" />
-                    <span>Profile Details</span>
-                  </button>
-                  <button
-                    onClick={() =>
-                      alert("Game settings and preferences coming soon!")
-                    }
-                    className="w-full text-left px-3 py-2.5 text-xs font-bold text-slate-350 hover:text-white hover:bg-brand-primary/10 rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
-                  >
-                    <Settings className="w-3.5 h-3.5 text-brand-accent" />
-                    <span>Game Settings</span>
-                  </button>
-                  <div className="h-px bg-brand-border/20 my-1" />
-                  <button
-                    onClick={logoutUser}
-                    className="w-full text-left px-3 py-2.5 text-xs font-bold text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
-                  >
-                    <LogOut className="w-3.5 h-3.5" />
-                    <span>{isGuestSession ? "Exit Session" : "Log Out"}</span>
-                  </button>
-                </div>
+                    <button
+                      onClick={() => {
+                        setIsProfileMenuOpen(false);
+                        setScreen("PROFILE");
+                      }}
+                      className="w-full text-left px-3 py-2.5 text-xs font-bold text-slate-350 hover:text-white hover:bg-brand-primary/10 rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
+                    >
+                      <User className="w-3.5 h-3.5 text-brand-primary" />
+                      <span>Profile Details</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        setIsProfileMenuOpen(false);
+                        alert("Game settings and preferences coming soon!");
+                      }}
+                      className="w-full text-left px-3 py-2.5 text-xs font-bold text-slate-350 hover:text-white hover:bg-brand-primary/10 rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
+                    >
+                      <Settings className="w-3.5 h-3.5 text-brand-accent" />
+                      <span>Game Settings</span>
+                    </button>
+                    <div className="h-px bg-brand-border/20 my-1" />
+                    <button
+                      onClick={() => {
+                        setIsProfileMenuOpen(false);
+                        logoutUser();
+                      }}
+                      className="w-full text-left px-3 py-2.5 text-xs font-bold text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      <span>{isGuestSession ? "Exit Session" : "Log Out"}</span>
+                    </button>
+                  </div>
+                )}
               </div>
             </>
           )}
