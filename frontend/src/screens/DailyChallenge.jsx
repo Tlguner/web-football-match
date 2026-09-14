@@ -161,16 +161,60 @@ export default function DailyChallenge({ user, isGuestSession, selfName, onBack 
   };
 
   // Handle Timeout
-  const handleTimeout = () => {
+  const handleTimeout = async () => {
     playTimeout();
+    try {
+      const res = await fetch('/api/game/verify-answer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          questionToken: challengeData?.questionToken,
+          selectedOptionId: null
+        })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setChallengeData((prev) => ({
+          ...prev,
+          correctAnswer: data.correctAnswer,
+          commonPlayersDetails: data.commonPlayersDetails || []
+        }));
+      }
+    } catch (err) {
+      console.error("Daily timeout verify error:", err);
+    }
     saveAttempt("TIMEOUT", null, 30);
   };
 
   // Handle Option Click
-  const handleOptionClick = (option) => {
+  const handleOptionClick = async (option) => {
     if (revealMode || gameStatus !== "PLAYING") return;
 
-    const isCorrect = option.id === challengeData.correctAnswer.id;
+    setSelectedOptionId(option.id);
+    let isCorrect = false;
+
+    try {
+      const res = await fetch('/api/game/verify-answer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          questionToken: challengeData?.questionToken,
+          selectedOptionId: option.id
+        })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        isCorrect = data.isCorrect;
+        setChallengeData((prev) => ({
+          ...prev,
+          correctAnswer: data.correctAnswer,
+          commonPlayersDetails: data.commonPlayersDetails || []
+        }));
+      }
+    } catch (err) {
+      console.error("Daily option verify error:", err);
+    }
+
     const timeSpent = 30 - timerSeconds;
     const result = isCorrect ? "CORRECT" : "INCORRECT";
 
@@ -198,7 +242,6 @@ export default function DailyChallenge({ user, isGuestSession, selfName, onBack 
       playWrong();
     }
 
-    setSelectedOptionId(option.id);
     saveAttempt(result, option.id, timeSpent);
   };
 

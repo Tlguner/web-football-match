@@ -1,6 +1,8 @@
 const express = require('express');
 const router = express.Router();
+const jwt = require('jsonwebtoken');
 const db = require('./db');
+const { JWT_SECRET } = require('./authMiddleware');
 
 /**
  * GET /api/game/singleplayer/question
@@ -444,8 +446,37 @@ async function generateQuestionFromDB(difficulty, excludedPlayerIds = []) {
     team2,
     options: options.map(o => ({ id: o.id, name: o.name, country: o.country, position: o.position, market_value: o.market_value })),
     correctAnswer: { id: correctAnswer.id, name: correctAnswer.name },
-    commonPlayerNames: commonPlayers.map(p => p.name.toLowerCase().trim()),
-    commonPlayersDetails: commonPlayers
+    commonPlayersDetails: commonPlayers.map(p => ({
+      id: p.id,
+      name: p.name,
+      country: p.country,
+      position: p.position,
+      market_value: p.market_value
+    }))
+  };
+}
+
+/**
+ * Helper to strip raw answers and wrap question with a signed JWT token for safe client consumption
+ */
+function formatQuestionForClient(q) {
+  if (!q) return null;
+  const questionToken = jwt.sign(
+    {
+      correctId: q.correctAnswer ? q.correctAnswer.id : null,
+      correctAnswer: q.correctAnswer || null,
+      commonPlayersDetails: q.commonPlayersDetails || []
+    },
+    JWT_SECRET,
+    { expiresIn: '10m' }
+  );
+
+  return {
+    team1: q.team1,
+    team2: q.team2,
+    options: q.options,
+    date: q.date,
+    questionToken
   };
 }
 
@@ -501,7 +532,7 @@ router.get('/singleplayer/question', async (req, res) => {
       return res.status(500).json({ error: "Failed to generate singleplayer question." });
     }
 
-    return res.json(question);
+    return res.json(formatQuestionForClient(question));
   } catch (err) {
     console.error("Error serving singleplayer question:", err);
     return res.status(500).json({ error: "Failed to generate question." });
@@ -637,7 +668,7 @@ router.get('/daily', async (req, res) => {
     if (challengeRow) {
       const payload = JSON.parse(challengeRow.options_json);
       payload.date = today;
-      return res.json(payload);
+      return res.json(formatQuestionForClient(payload));
     }
 
     // Otherwise, generate a new challenge for today
@@ -666,7 +697,7 @@ router.get('/daily', async (req, res) => {
       JSON.stringify(question)
     ]);
 
-    return res.json(question);
+    return res.json(formatQuestionForClient(question));
   } catch (err) {
     console.error("Error serving daily challenge:", err);
     return res.status(500).json({ error: "Failed to get daily challenge." });
@@ -860,13 +891,22 @@ router.get('/puzzle/question', async (req, res) => {
         ...distractors.map(d => ({ id: d.id, name: d.name, league: d.league }))
       ].sort(() => 0.5 - Math.random());
 
+      const questionToken = jwt.sign(
+        {
+          correctId: correctAnswer.id,
+          correctAnswer: { id: correctAnswer.id, name: correctAnswer.name, league: correctAnswer.league }
+        },
+        JWT_SECRET,
+        { expiresIn: '10m' }
+      );
+
       return res.json({
         playerName: randomPlayer.name,
         playerPosition: randomPlayer.position,
         playerCountry: randomPlayer.country,
         path: pathCopy,
-        correctAnswer: { id: correctAnswer.id, name: correctAnswer.name, league: correctAnswer.league },
-        options: options
+        options: options,
+        questionToken
       });
     }
 
@@ -875,6 +915,32 @@ router.get('/puzzle/question', async (req, res) => {
     console.error("Error serving puzzle question:", err);
     return res.status(500).json({ error: "Failed to generate puzzle question." });
   }
+});
+
+/**
+ * POST /api/game/verify-answer
+ * Statelessly verifies questionToken and returns whether choice was correct along with the verified answer.
+ */
+router.post('/verify-answer', (req, res) => {
+  const { questionToken, selectedOptionId } = req.body;
+
+  if (!questionToken) {
+    return res.status(400).json({ error: "questionToken is required." });
+  }
+
+  jwt.verify(questionToken, JWT_SECRET, (err, decoded) => {
+    if (err) {
+      return res.status(403).json({ error: "Invalid or expired question token." });
+    }
+
+    const isCorrect = selectedOptionId != null && Number(selectedOptionId) === Number(decoded.correctId);
+
+    return res.json({
+      isCorrect,
+      correctAnswer: decoded.correctAnswer,
+      commonPlayersDetails: decoded.commonPlayersDetails || []
+    });
+  });
 });
 
 module.exports = router;

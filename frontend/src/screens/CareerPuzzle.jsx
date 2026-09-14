@@ -131,23 +131,60 @@ export default function CareerPuzzle({ user, isGuestSession, selfName, setUser, 
   };
 
   // Handle Timeout
-  const handleTimeout = () => {
+  const handleTimeout = async () => {
     if (!activeRef.current) return;
     playTimeout();
     setRoundFeedback("TIMEOUT");
     setRevealMode(true);
     updateStreak(false);
+
+    try {
+      const res = await fetch('/api/game/verify-answer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          questionToken: question?.questionToken,
+          selectedOptionId: null
+        })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setQuestion((prev) => ({ ...prev, correctAnswer: data.correctAnswer }));
+      }
+    } catch (err) {
+      console.error("Timeout verify error:", err);
+    }
+
     logEvent("PUZZLE_TIMEOUT", { playerName: question?.playerName }, user);
   };
 
   // Handle Option Click
-  const handleOptionClick = (option) => {
+  const handleOptionClick = async (option) => {
     if (revealMode || gameStatus !== "PLAYING") return;
 
-    const isCorrect = option.id === question.correctAnswer.id;
     setSelectedOptionId(option.id);
-    setRoundFeedback(isCorrect ? "CORRECT" : "INCORRECT");
     setRevealMode(true);
+
+    let isCorrect = false;
+    try {
+      const res = await fetch('/api/game/verify-answer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          questionToken: question?.questionToken,
+          selectedOptionId: option.id
+        })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        isCorrect = data.isCorrect;
+        setQuestion((prev) => ({ ...prev, correctAnswer: data.correctAnswer }));
+      }
+    } catch (err) {
+      console.error("Option verify error:", err);
+    }
+
+    setRoundFeedback(isCorrect ? "CORRECT" : "INCORRECT");
     updateStreak(isCorrect);
 
     if (isCorrect) {

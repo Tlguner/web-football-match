@@ -99,7 +99,7 @@ export default function SinglePlayer({ user, isGuestSession, selfName, setUser, 
   }, [gameState, revealMode, question]);
 
   // Handle Timeout (loss of a life)
-  const handleTimeout = () => {
+  const handleTimeout = async () => {
     if (!isActiveRef.current) return;
 
     playTimeout();
@@ -108,6 +108,27 @@ export default function SinglePlayer({ user, isGuestSession, selfName, setUser, 
 
     const nextLives = lives - 1;
     setLives(nextLives);
+
+    try {
+      const res = await fetch('/api/game/verify-answer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          questionToken: question?.questionToken,
+          selectedOptionId: null
+        })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setQuestion((prev) => ({
+          ...prev,
+          correctAnswer: data.correctAnswer,
+          commonPlayersDetails: data.commonPlayersDetails || []
+        }));
+      }
+    } catch (err) {
+      console.error("Timeout verification error:", err);
+    }
 
     if (feedbackTimeoutRef.current) clearTimeout(feedbackTimeoutRef.current);
 
@@ -199,21 +220,42 @@ export default function SinglePlayer({ user, isGuestSession, selfName, setUser, 
   };
 
   // Handle Trivia option click
-  const handleOptionClick = (option) => {
+  const handleOptionClick = async (option) => {
     if (revealMode || loadingQuestion || !isActiveRef.current) return;
 
     if (timerRef.current) clearInterval(timerRef.current);
     setSelectedOptionId(option.id);
     setRevealMode(true);
 
-    const isCorrect = option.id === question.correctAnswer.id;
+    let isCorrect = false;
+    try {
+      const res = await fetch('/api/game/verify-answer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          questionToken: question?.questionToken,
+          selectedOptionId: option.id
+        })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        isCorrect = data.isCorrect;
+        setQuestion((prev) => ({
+          ...prev,
+          correctAnswer: data.correctAnswer,
+          commonPlayersDetails: data.commonPlayersDetails || []
+        }));
+      }
+    } catch (err) {
+      console.error("Answer verification error:", err);
+    }
 
     logEvent("GUESS_SUBMIT", {
       game_mode: "singleplayer",
       player_name: option.name,
       correct: isCorrect,
-      team_a: question.team1.name,
-      team_b: question.team2.name,
+      team_a: question?.team1?.name,
+      team_b: question?.team2?.name,
       difficulty
     }, user);
 
@@ -683,26 +725,28 @@ export default function SinglePlayer({ user, isGuestSession, selfName, setUser, 
                     </div>
 
                     {/* Revealing common players */}
-                    <div className="flex flex-col gap-1.5 sm:gap-3">
-                      <h4 className="text-[10px] font-black uppercase tracking-widest text-brand-textMuted">
-                        Common Players ({question.commonPlayersDetails.length})
-                      </h4>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 sm:gap-2 max-h-[100px] sm:max-h-[160px] overflow-y-auto pr-1 select-none">
-                        {question.commonPlayersDetails.map((player) => (
-                          <div
-                            key={player.name}
-                            className="p-3 bg-brand-card/30 border border-brand-border/20 rounded-xl flex flex-col gap-0.5 text-left"
-                          >
-                            <span className="font-extrabold text-xs text-brand-light">
-                              {player.name}
-                            </span>
-                            <span className="text-[9px] text-brand-textMuted">
-                              {player.country} • {player.position}
-                            </span>
-                          </div>
-                        ))}
+                    {question?.commonPlayersDetails && question.commonPlayersDetails.length > 0 && (
+                      <div className="flex flex-col gap-1.5 sm:gap-3">
+                        <h4 className="text-[10px] font-black uppercase tracking-widest text-brand-textMuted">
+                          Common Players ({question.commonPlayersDetails.length})
+                        </h4>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 sm:gap-2 max-h-[100px] sm:max-h-[160px] overflow-y-auto pr-1 select-none">
+                          {question.commonPlayersDetails.map((player) => (
+                            <div
+                              key={player.name}
+                              className="p-3 bg-brand-card/30 border border-brand-border/20 rounded-xl flex flex-col gap-0.5 text-left"
+                            >
+                              <span className="font-extrabold text-xs text-brand-light">
+                                {player.name}
+                              </span>
+                              <span className="text-[9px] text-brand-textMuted">
+                                {player.country} • {player.position}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
                       </div>
-                    </div>
+                    )}
                   </div>
                 )}
               </>
