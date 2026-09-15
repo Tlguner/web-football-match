@@ -216,7 +216,7 @@ export default function CareerPuzzle({ user, isGuestSession, selfName, setUser, 
     }
 
     logEvent("PUZZLE_ANSWER", {
-      playerName: question.playerName,
+      playerName: question?.playerName,
       isCorrect: isCorrect,
       timeSpent: 30 - timerSeconds
     }, user);
@@ -339,9 +339,9 @@ export default function CareerPuzzle({ user, isGuestSession, selfName, setUser, 
             <h1 className="text-3xl font-black text-brand-light tracking-wide uppercase px-2">
               {question.playerName}
             </h1>
-            <p className="text-[10px] text-brand-textMuted uppercase tracking-widest font-black">
-              {question.playerPosition} | {question.playerCountry}
-            </p>
+            <span className="text-[10px] text-brand-textMuted uppercase tracking-widest font-black">
+              {question.playerPosition || "—"} | {question.playerCountry || "—"}
+            </span>
           </div>
 
           {/* Timeline / Path rendering */}
@@ -349,7 +349,8 @@ export default function CareerPuzzle({ user, isGuestSession, selfName, setUser, 
             <span className="text-[10px] text-brand-textMuted font-black tracking-widest uppercase mb-1">CAREER PATH TIMELINE (CHRONOLOGICAL)</span>
             
             <div className="w-full flex flex-wrap items-center justify-center gap-y-4 gap-x-2">
-              {question.path.map((club, idx) => {
+              {(question.path || []).map((club, idx) => {
+                if (!club) return null;
                 const isHidden = typeof club === "object" ? club.name === "?" : club === "?";
                 const clubName = typeof club === "object" ? club.name : club;
                 const clubLeague = typeof club === "object" ? club.league : null;
@@ -471,7 +472,8 @@ export default function CareerPuzzle({ user, isGuestSession, selfName, setUser, 
 
           {/* Options / Multiple choice */}
           <div ref={optionsRef} className="w-full grid grid-cols-1 sm:grid-cols-2 gap-4 mt-2">
-            {question.options.map((option) => {
+            {(question.options || []).map((option) => {
+              if (!option) return null;
               const isSelected = selectedOptionId === option.id;
               const isCorrectAnswer = question.correctAnswer ? option.id === question.correctAnswer.id : false;
 

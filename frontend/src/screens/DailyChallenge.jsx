@@ -57,23 +57,8 @@ export default function DailyChallenge({ user, isGuestSession, selfName, onBack 
   const countdownRef = useRef(null);
   const activeRef = useRef(false);
 
-  useEffect(() => {
-    activeRef.current = true;
-    fetchDailyChallenge();
-
-    // Start countdown timer to midnight
-    updateCountdown();
-    countdownRef.current = setInterval(updateCountdown, 1000);
-
-    return () => {
-      activeRef.current = false;
-      if (timerRef.current) clearInterval(timerRef.current);
-      if (countdownRef.current) clearInterval(countdownRef.current);
-    };
-  }, []);
-
-  // Fetch today's challenge from API
-  const fetchDailyChallenge = async () => {
+  // Fetch today's challenge from API (declared before useEffect)
+  async function fetchDailyChallenge() {
     try {
       const response = await fetch("/api/game/daily");
       if (!activeRef.current) return;
@@ -101,7 +86,45 @@ export default function DailyChallenge({ user, isGuestSession, selfName, onBack 
       console.error("Failed to load daily challenge:", err);
       setGameStatus("ERROR");
     }
-  };
+  }
+
+  // Daily countdown timer calculation (declared before useEffect)
+  function updateCountdown() {
+    const now = new Date();
+    const tomorrow = new Date(Date.UTC(
+      now.getUTCFullYear(),
+      now.getUTCMonth(),
+      now.getUTCDate() + 1,
+      0, 0, 0, 0
+    ));
+
+    const diffMs = tomorrow.getTime() - now.getTime();
+    if (diffMs <= 0) {
+      setTimeToNext("00:00:00");
+      return;
+    }
+
+    const hours = String(Math.floor(diffMs / (1000 * 60 * 60))).padStart(2, "0");
+    const minutes = String(Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60))).padStart(2, "0");
+    const seconds = String(Math.floor((diffMs % (1000 * 60)) / 1000)).padStart(2, "0");
+
+    setTimeToNext(`${hours}:${minutes}:${seconds}`);
+  }
+
+  useEffect(() => {
+    activeRef.current = true;
+    setTimeout(() => fetchDailyChallenge(), 0);
+
+    // Start countdown timer to midnight
+    updateCountdown();
+    countdownRef.current = setInterval(updateCountdown, 1000);
+
+    return () => {
+      activeRef.current = false;
+      if (timerRef.current) clearInterval(timerRef.current);
+      if (countdownRef.current) clearInterval(countdownRef.current);
+    };
+  }, []);
 
   // Timer loop for active play
   useEffect(() => {
@@ -126,29 +149,7 @@ export default function DailyChallenge({ user, isGuestSession, selfName, onBack 
     };
   }, [gameStatus, revealMode]);
 
-  // Daily countdown timer calculation (aligned to UTC midnight server reset)
-  const updateCountdown = () => {
-    const now = new Date();
-    const tomorrow = new Date(Date.UTC(
-      now.getUTCFullYear(),
-      now.getUTCMonth(),
-      now.getUTCDate() + 1,
-      0, 0, 0, 0
-    ));
-
-    const diffMs = tomorrow.getTime() - now.getTime();
-    if (diffMs <= 0) {
-      setTimeToNext("00:00:00");
-      // Optionally trigger reload to fetch next day
-      return;
-    }
-
-    const hours = String(Math.floor(diffMs / (1000 * 60 * 60))).padStart(2, "0");
-    const minutes = String(Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60))).padStart(2, "0");
-    const seconds = String(Math.floor((diffMs % (1000 * 60)) / 1000)).padStart(2, "0");
-
-    setTimeToNext(`${hours}:${minutes}:${seconds}`);
-  };
+  // (updateCountdown is now declared above, before useEffect)
 
   // Start the challenge
   const startChallenge = () => {
@@ -323,7 +324,7 @@ export default function DailyChallenge({ user, isGuestSession, selfName, onBack 
     const defaultStats = { played: 0, won: 0, currentStreak: 0, maxStreak: 0 };
     const saved = localStorage.getItem(getStatsKey());
     if (saved) {
-      try { return JSON.parse(saved); } catch (e) {}
+      try { return JSON.parse(saved); } catch (_) { /* ignore parse errors */ }
     }
     return defaultStats;
   };
@@ -382,7 +383,6 @@ export default function DailyChallenge({ user, isGuestSession, selfName, onBack 
     ctx.textAlign = "center";
 
     // Truncate long names
-    const maxW = 160;
     const truncate = (str) => str.length > 18 ? str.slice(0, 16) + "…" : str;
     ctx.fillText(truncate(t1), W / 2 - 80, 108);
     ctx.fillStyle = "#10b981";
@@ -447,23 +447,6 @@ export default function DailyChallenge({ user, isGuestSession, selfName, onBack 
     window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`, "_blank");
   };
 
-  const fallbackCopy = (text) => {
-    const textArea = document.createElement("textarea");
-    textArea.value = text;
-    textArea.style.position = "fixed";
-    textArea.style.left = "-999999px";
-    document.body.appendChild(textArea);
-    textArea.focus();
-    textArea.select();
-    try {
-      document.execCommand("copy");
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch (err) {
-      console.error("Copy failed", err);
-    }
-    document.body.removeChild(textArea);
-  };
 
   const stats = getStats();
   const winRate = stats.played > 0 ? Math.round((stats.won / stats.played) * 100) : 0;

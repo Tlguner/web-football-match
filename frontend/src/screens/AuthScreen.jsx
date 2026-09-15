@@ -35,15 +35,18 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
   // Auto-render Turnstile widget for guest login flow (with progressive fallback)
   useEffect(() => {
     let interval;
-    if (isGuestMode) {
+    const siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY;
+
+    if (isGuestMode && siteKey) {
       const renderWidget = () => {
         if (window.turnstile) {
           const container = document.getElementById("turnstile-container");
           if (container && container.childNodes.length === 0) {
             try {
               window.turnstile.render("#turnstile-container", {
-                sitekey: import.meta.env.VITE_TURNSTILE_SITE_KEY || "1x00000000000000000000AA",
+                sitekey: siteKey,
                 theme: "dark",
+                appearance: "interaction-only",
                 callback: (token) => {
                   setTurnstileToken(token);
                 },
@@ -562,10 +565,12 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
               />
             </div>
 
-            {/* Cloudflare Turnstile Security Widget */}
-            <div className="flex justify-center my-1.5 min-h-[65px]">
-              <div id="turnstile-container"></div>
-            </div>
+            {/* Cloudflare Turnstile Security Widget - invisible unless bot detected */}
+            {import.meta.env.VITE_TURNSTILE_SITE_KEY && (
+              <div className="flex justify-center my-1">
+                <div id="turnstile-container"></div>
+              </div>
+            )}
 
             <button
               type="submit"
