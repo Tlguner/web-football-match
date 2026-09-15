@@ -689,7 +689,7 @@ export default function DailyChallenge({ user, isGuestSession, selfName, onBack 
                 <h2 className="text-3xl font-black text-brand-light tracking-wide uppercase">Congratulations! Correct Guess</h2>
                 <p className="text-xs text-brand-textMuted max-w-md mx-auto leading-relaxed font-semibold">
                   You successfully guessed today's connection! 
-                  Correct answer: **{challengeData.correctAnswer.name}** (solved in {secondsSpent} seconds).
+                  Correct answer: **{challengeData.correctAnswer?.name || "..."}** (solved in {secondsSpent} seconds).
                 </p>
 
                 {/* XP Progress Bar on Daily Challenge Success */}
@@ -741,7 +741,7 @@ export default function DailyChallenge({ user, isGuestSession, selfName, onBack 
                 <h2 className="text-3xl font-black text-brand-light tracking-wide uppercase">You Lost Today!</h2>
                 <p className="text-xs text-brand-textMuted max-w-md mx-auto leading-relaxed font-semibold">
                   Unfortunately you failed today's guess or the timer ran out. 
-                  The correct answer was **{challengeData.correctAnswer.name}**. Try again tomorrow!
+                  The correct answer was **{challengeData.correctAnswer?.name || "..."}**. Try again tomorrow!
                 </p>
               </>
             )}

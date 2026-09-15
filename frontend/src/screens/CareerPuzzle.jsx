@@ -414,11 +414,11 @@ export default function CareerPuzzle({ user, isGuestSession, selfName, setUser, 
                   : "bg-rose-500/10 border-rose-500/30 text-rose-400"
               }`}>
                 {roundFeedback === "CORRECT" ? (
-                  <span>🎉 Bravo! Correct answer: {question.correctAnswer.name}</span>
+                  <span>🎉 Bravo! Correct answer: {question.correctAnswer?.name || "..."}</span>
                 ) : roundFeedback === "TIMEOUT" ? (
-                  <span>⏱️ Time Out! Correct answer: {question.correctAnswer.name}</span>
+                  <span>⏱️ Time Out! Correct answer: {question.correctAnswer?.name || "..."}</span>
                 ) : (
-                  <span>❌ Wrong Answer! Correct answer: {question.correctAnswer.name}</span>
+                  <span>❌ Wrong Answer! Correct answer: {question.correctAnswer?.name || "..."}</span>
                 )}
               </div>
 
