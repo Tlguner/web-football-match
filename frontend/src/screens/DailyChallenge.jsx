@@ -631,7 +631,7 @@ export default function DailyChallenge({ user, isGuestSession, selfName, onBack 
           <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-4 mt-2">
             {challengeData.options.map((option) => {
               const isSelected = selectedOptionId === option.id;
-              const isCorrectAnswer = option.id === challengeData.correctAnswer.id;
+              const isCorrectAnswer = challengeData.correctAnswer ? option.id === challengeData.correctAnswer.id : false;
               
               let btnClass = "glass-panel text-left p-5 rounded-2xl border transition-all duration-300 font-bold text-sm tracking-wide uppercase hover:scale-[1.02] active:scale-[0.98] flex items-center justify-between cursor-pointer";
               let statusIcon = null;
@@ -801,7 +801,7 @@ export default function DailyChallenge({ user, isGuestSession, selfName, onBack 
                   <div 
                     key={player.id} 
                     className={`flex flex-col p-3 rounded-xl border text-left ${
-                      player.id === challengeData.correctAnswer.id 
+                      challengeData.correctAnswer && player.id === challengeData.correctAnswer.id 
                         ? "bg-brand-secondary/5 border-brand-secondary/30 text-brand-secondary" 
                         : "bg-brand-dark/20 border-brand-border/20 text-brand-light"
                     }`}

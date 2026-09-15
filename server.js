@@ -62,11 +62,11 @@ app.use((req, res, next) => {
   res.setHeader(
     "Content-Security-Policy",
     "default-src 'self'; " +
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://accounts.google.com/gsi/client https://www.googletagmanager.com https://*.posthog.com; " +
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://accounts.google.com/gsi/client https://www.googletagmanager.com https://*.posthog.com https://challenges.cloudflare.com; " +
       "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style https://fonts.googleapis.com; " +
       "font-src 'self' https://fonts.gstatic.com; " +
       "img-src 'self' data: https://*.googleusercontent.com https://lh3.googleusercontent.com https://accounts.google.com; " +
-      "frame-src 'self' https://accounts.google.com; " +
+      "frame-src 'self' https://accounts.google.com https://challenges.cloudflare.com; " +
       "connect-src 'self' ws: wss: http: https:; " +
       "object-src 'none'; " +
       "base-uri 'self';",

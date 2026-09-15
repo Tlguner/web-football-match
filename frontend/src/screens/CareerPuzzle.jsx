@@ -374,10 +374,10 @@ export default function CareerPuzzle({ user, isGuestSession, selfName, setUser, 
                         {revealMode ? (
                           <>
                             <span className="text-emerald-400 font-extrabold text-sm uppercase leading-snug">
-                              {question.correctAnswer.name}
+                              {question.correctAnswer?.name}
                             </span>
                             <span className="text-[9px] text-emerald-500/80 font-bold uppercase tracking-wider mt-0.5 leading-none">
-                              {question.correctAnswer.league || "OTHER"}
+                              {question.correctAnswer?.league || "OTHER"}
                             </span>
                           </>
                         ) : (
@@ -477,7 +477,7 @@ export default function CareerPuzzle({ user, isGuestSession, selfName, setUser, 
           <div ref={optionsRef} className="w-full grid grid-cols-1 sm:grid-cols-2 gap-4 mt-2">
             {question.options.map((option) => {
               const isSelected = selectedOptionId === option.id;
-              const isCorrectAnswer = option.id === question.correctAnswer.id;
+              const isCorrectAnswer = question.correctAnswer ? option.id === question.correctAnswer.id : false;
 
               let btnClass = "glass-panel text-left p-5 rounded-2xl border transition-all duration-300 font-bold text-sm tracking-wide uppercase hover:scale-[1.02] active:scale-[0.98] flex items-center justify-between cursor-pointer";
               let statusIcon = null;

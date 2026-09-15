@@ -653,7 +653,7 @@ export default function SinglePlayer({ user, isGuestSession, selfName, setUser, 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-4 mt-1 sm:mt-2">
                   {question.options.map((option) => {
                     const isSelected = selectedOptionId === option.id;
-                    const isCorrect = option.id === question.correctAnswer.id;
+                    const isCorrect = question.correctAnswer ? option.id === question.correctAnswer.id : false;
 
                     let btnStyle =
                       "bg-brand-dark/20 border-brand-border/40 text-brand-light hover:border-brand-primary/40 hover:bg-brand-primary/5 active:scale-[0.99]";
