@@ -26,14 +26,21 @@ export default function CareerPuzzle({ user, isGuestSession, selfName, setUser, 
   const [revealMode, setRevealMode] = useState(false);
   const [roundFeedback, setRoundFeedback] = useState(null); // 'CORRECT', 'INCORRECT', 'TIMEOUT'
   const [streak, setStreak] = useState(0);
-  const [bestStreak, setBestStreak] = useState(0);
-  const [puzzleXPResult, setPuzzleXPResult] = useState(null); // { xpAwarded, oldXP, newXP, oldLevel, newLevel, leveledUp }
-  const [showHelpModal, setShowHelpModal] = useState(false);
-
   const getPuzzleStorageKey = () => {
     const name = selfName || "anonymous_guest";
     return `crossteam_clash_puzzle_best_streak_guest_${name}`;
   };
+
+  const [bestStreak, setBestStreak] = useState(() => {
+    if (!isGuestSession && user && user.puzzle_best_streak !== undefined) {
+      return user.puzzle_best_streak;
+    }
+    const name = selfName || "anonymous_guest";
+    const saved = localStorage.getItem(`crossteam_clash_puzzle_best_streak_guest_${name}`);
+    return saved ? parseInt(saved, 10) || 0 : 0;
+  });
+  const [puzzleXPResult, setPuzzleXPResult] = useState(null); // { xpAwarded, oldXP, newXP, oldLevel, newLevel, leveledUp }
+  const [showHelpModal, setShowHelpModal] = useState(false);
 
   const timerRef = useRef(null);
   const activeRef = useRef(false);
@@ -41,19 +48,45 @@ export default function CareerPuzzle({ user, isGuestSession, selfName, setUser, 
   const optionsRef = useRef(null);
   const autoNextTimeoutRef = useRef(null);
 
+  // Fetch puzzle from backend (declared before effects)
+  const fetchNextQuestion = async () => {
+    if (!activeRef.current || isFetchingRef.current) return;
+    isFetchingRef.current = true;
+
+    if (autoNextTimeoutRef.current) {
+      clearTimeout(autoNextTimeoutRef.current);
+    }
+
+    setGameStatus("LOADING");
+    setSelectedOptionId(null);
+    setRevealMode(false);
+    setRoundFeedback(null);
+    setPuzzleXPResult(null);
+    setTimerSeconds(30);
+
+    try {
+      const response = await fetch("/api/game/puzzle/question");
+      if (!activeRef.current) return;
+
+      if (response.ok) {
+        const data = await response.json();
+        setQuestion(data);
+        setGameStatus("PLAYING");
+      } else {
+        setGameStatus("ERROR");
+      }
+    } catch (err) {
+      console.error("Failed to load puzzle question:", err);
+      if (activeRef.current) {
+        setGameStatus("ERROR");
+      }
+    } finally {
+      isFetchingRef.current = false;
+    }
+  };
+
   useEffect(() => {
     activeRef.current = true;
-    
-    // Load best streak dynamically based on session type
-    let savedBest = 0;
-    if (!isGuestSession && user) {
-      savedBest = user.puzzle_best_streak || 0;
-    } else {
-      const saved = localStorage.getItem(getPuzzleStorageKey()) || 0;
-      savedBest = parseInt(saved, 10);
-    }
-    setBestStreak(savedBest);
-
     fetchNextQuestion();
 
     return () => {
@@ -92,43 +125,6 @@ export default function CareerPuzzle({ user, isGuestSession, selfName, setUser, 
       if (timerRef.current) clearInterval(timerRef.current);
     };
   }, [gameStatus, revealMode, question]);
-
-  // Fetch puzzle from backend
-  const fetchNextQuestion = async () => {
-    if (!activeRef.current || isFetchingRef.current) return;
-    isFetchingRef.current = true;
-
-    if (autoNextTimeoutRef.current) {
-      clearTimeout(autoNextTimeoutRef.current);
-    }
-
-    setGameStatus("LOADING");
-    setSelectedOptionId(null);
-    setRevealMode(false);
-    setRoundFeedback(null);
-    setPuzzleXPResult(null);
-    setTimerSeconds(30);
-
-    try {
-      const response = await fetch("/api/game/puzzle/question");
-      if (!activeRef.current) return;
-
-      if (response.ok) {
-        const data = await response.json();
-        setQuestion(data);
-        setGameStatus("PLAYING");
-      } else {
-        setGameStatus("ERROR");
-      }
-    } catch (err) {
-      console.error("Failed to load puzzle question:", err);
-      if (activeRef.current) {
-        setGameStatus("ERROR");
-      }
-    } finally {
-      isFetchingRef.current = false;
-    }
-  };
 
   // Handle Timeout
   const handleTimeout = async () => {
