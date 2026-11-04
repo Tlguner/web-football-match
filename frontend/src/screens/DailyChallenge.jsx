@@ -563,12 +563,7 @@ export default function DailyChallenge({ user, isGuestSession, selfName, onBack 
         <div className="glass-panel p-6 sm:p-10 rounded-3xl border border-brand-border/50 max-w-2xl w-full mx-auto flex flex-col gap-6 shadow-2xl animate-scale-in my-2">
           {/* Header Title with 2x2 Grid Icon */}
           <div className="flex items-start gap-4">
-            <div className="w-12 h-12 rounded-xl bg-brand-dark/80 border border-brand-border/60 p-2 grid grid-cols-2 gap-1 shrink-0">
-              <div className="bg-emerald-500 rounded-sm" />
-              <div className="bg-brand-secondary rounded-sm" />
-              <div className="bg-brand-secondary rounded-sm" />
-              <div className="bg-emerald-500 rounded-sm" />
-            </div>
+           
             <div>
               <h2 className="text-2xl sm:text-3xl font-black text-brand-light tracking-wide uppercase">
                 Daily Challenge Archive
