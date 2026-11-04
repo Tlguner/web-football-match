@@ -651,27 +651,53 @@ router.post('/puzzle/best-streak', async (req, res) => {
 });
 
 /**
+ * GET /api/game/daily/archive
+ * Returns list of all generated challenge dates.
+ */
+router.get('/daily/archive', async (req, res) => {
+  try {
+    const database = await db.getDB();
+    const rows = await database.all('SELECT date FROM daily_challenges ORDER BY date DESC');
+    return res.json({ dates: rows.map(r => r.date) });
+  } catch (err) {
+    console.error("Error fetching daily challenge archive:", err);
+    return res.status(500).json({ error: "Failed to fetch archive." });
+  }
+});
+
+/**
  * GET /api/game/daily
- * Returns the cached daily challenge for today, or generates a new one.
+ * Returns the cached daily challenge for a specific date (or today), or generates a new one.
  */
 router.get('/daily', async (req, res) => {
   try {
     const database = await db.getDB();
     
-    // Calculate today's date in YYYY-MM-DD (server local time, e.g. using timezone offsets or simple toLocaleDateString)
-    // Note: 'en-CA' gives YYYY-MM-DD format directly
+    // Calculate today's date in YYYY-MM-DD
     const today = new Date().toLocaleDateString('en-CA');
+    let targetDate = today;
 
-    // Check if we already generated a challenge for today
-    const challengeRow = await database.get('SELECT * FROM daily_challenges WHERE date = ?', [today]);
+    if (req.query.date) {
+      const requestedDate = String(req.query.date).trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(requestedDate)) {
+        return res.status(400).json({ error: "Invalid date format. Expected YYYY-MM-DD." });
+      }
+      if (requestedDate > today) {
+        return res.status(400).json({ error: "Cannot access future daily challenges." });
+      }
+      targetDate = requestedDate;
+    }
+
+    // Check if we already generated a challenge for targetDate
+    const challengeRow = await database.get('SELECT * FROM daily_challenges WHERE date = ?', [targetDate]);
 
     if (challengeRow) {
       const payload = JSON.parse(challengeRow.options_json);
-      payload.date = today;
+      payload.date = targetDate;
       return res.json(formatQuestionForClient(payload));
     }
 
-    // Otherwise, generate a new challenge for today
+    // Otherwise, generate a new challenge for targetDate
     // Fetch player_id of the last 30 daily challenges to avoid duplicates
     const recentDailies = await database.all('SELECT player_id FROM daily_challenges ORDER BY date DESC LIMIT 30');
     const excludedPlayerIds = recentDailies.map(row => row.player_id).filter(id => id != null);
@@ -682,20 +708,30 @@ router.get('/daily', async (req, res) => {
       return res.status(500).json({ error: "Failed to generate daily challenge." });
     }
 
-    // Attach date
-    question.date = today;
+    // Attach targetDate
+    question.date = targetDate;
 
-    // Save to the database
-    await database.run(`
-      INSERT INTO daily_challenges (date, team1_id, team2_id, player_id, options_json)
-      VALUES (?, ?, ?, ?, ?)
-    `, [
-      today,
-      question.team1.id,
-      question.team2.id,
-      question.correctAnswer.id,
-      JSON.stringify(question)
-    ]);
+    // Save to the database (handle race conditions gracefully)
+    try {
+      await database.run(`
+        INSERT INTO daily_challenges (date, team1_id, team2_id, player_id, options_json)
+        VALUES (?, ?, ?, ?, ?)
+      `, [
+        targetDate,
+        question.team1.id,
+        question.team2.id,
+        question.correctAnswer.id,
+        JSON.stringify(question)
+      ]);
+    } catch (insertErr) {
+      const existing = await database.get('SELECT * FROM daily_challenges WHERE date = ?', [targetDate]);
+      if (existing) {
+        const payload = JSON.parse(existing.options_json);
+        payload.date = targetDate;
+        return res.json(formatQuestionForClient(payload));
+      }
+      throw insertErr;
+    }
 
     return res.json(formatQuestionForClient(question));
   } catch (err) {

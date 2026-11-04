@@ -15,12 +15,24 @@ import {
   HelpCircle,
   Copy,
   Star,
+  ChevronLeft,
+  ChevronRight,
+  Check,
+  X,
+  CalendarDays,
+  History,
 } from "lucide-react";
 import { logEvent } from "../utils/analytics";
 import { playCorrect, playWrong, playTimeout, playLevelUp } from "../utils/sounds";
 import { calculateXP, awardXP } from "../utils/xp";
 
+const MONTH_NAMES = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December"
+];
+
 export default function DailyChallenge({ user, isGuestSession, selfName, onBack }) {
+  const [activeTab, setActiveTab] = useState("TODAY"); // 'TODAY' or 'ARCHIVE'
   const [gameStatus, setGameStatus] = useState("LOADING"); // 'LOADING', 'READY', 'PLAYING', 'COMPLETED'
   const [challengeData, setChallengeData] = useState(null);
   const [timerSeconds, setTimerSeconds] = useState(30);
@@ -28,6 +40,12 @@ export default function DailyChallenge({ user, isGuestSession, selfName, onBack 
   const [revealMode, setRevealMode] = useState(false);
   const [attemptResult, setAttemptResult] = useState(null); // 'CORRECT', 'INCORRECT', 'TIMEOUT'
   const [secondsSpent, setSecondsSpent] = useState(0);
+
+  const todayActualStr = new Date().toLocaleDateString("en-CA");
+
+  // Archive Calendar view state
+  const [archiveYear, setArchiveYear] = useState(() => new Date().getFullYear());
+  const [archiveMonth, setArchiveMonth] = useState(() => new Date().getMonth()); // 0-11
 
   // Helper to generate isolated localStorage key per user/guest session
   const getDailyStorageKey = (dateStr) => {
@@ -48,7 +66,7 @@ export default function DailyChallenge({ user, isGuestSession, selfName, onBack 
     return `crossteam_clash_daily_stats_user_${userId}`;
   };
   const [copied, setCopied] = useState(false);
-  const [dailyXPResult, setDailyXPResult] = useState(null); // { xpAwarded, oldXP, newXP, oldLevel, newLevel, leveledUp }
+  const [dailyXPResult, setDailyXPResult] = useState(null);
 
   // Time remaining to next daily challenge (midnight)
   const [timeToNext, setTimeToNext] = useState("");
@@ -57,17 +75,19 @@ export default function DailyChallenge({ user, isGuestSession, selfName, onBack 
   const countdownRef = useRef(null);
   const activeRef = useRef(false);
 
-  // Fetch today's challenge from API (declared before useEffect)
-  async function fetchDailyChallenge() {
+  // Fetch challenge from API (for today or specific date)
+  async function fetchDailyChallenge(targetDateStr = null) {
     try {
-      const response = await fetch("/api/game/daily");
+      setGameStatus("LOADING");
+      const url = targetDateStr ? `/api/game/daily?date=${targetDateStr}` : "/api/game/daily";
+      const response = await fetch(url);
       if (!activeRef.current) return;
 
       if (response.ok) {
         const data = await response.json();
         setChallengeData(data);
         
-        // Check if user already played today's challenge
+        // Check if user already played this date's challenge
         const localStatus = localStorage.getItem(getDailyStorageKey(data.date));
         if (localStatus) {
           const parsed = JSON.parse(localStatus);
@@ -77,6 +97,9 @@ export default function DailyChallenge({ user, isGuestSession, selfName, onBack 
           setRevealMode(true);
           setGameStatus("COMPLETED");
         } else {
+          setAttemptResult(null);
+          setSelectedOptionId(null);
+          setRevealMode(false);
           setGameStatus("READY");
         }
       } else {
@@ -295,27 +318,34 @@ export default function DailyChallenge({ user, isGuestSession, selfName, onBack 
       try { stats = JSON.parse(saved); } catch (e) {}
     }
 
-    // Check if yesterday was played to continue streak
-    const todayStr = challengeData.date;
-    const yesterday = new Date();
-    yesterday.setDate(yesterday.getDate() - 1);
-    const yesterdayStr = yesterday.toLocaleDateString("en-CA");
+    const todayActual = new Date().toLocaleDateString("en-CA");
+    const isPlayingToday = challengeData?.date === todayActual;
 
     stats.played += 1;
     if (isWon) {
       stats.won += 1;
-      if (stats.lastPlayedDate === yesterdayStr || stats.lastPlayedDate === "") {
-        stats.currentStreak += 1;
-      } else if (stats.lastPlayedDate !== todayStr) {
-        stats.currentStreak = 1;
-      }
-      if (stats.currentStreak > stats.maxStreak) {
-        stats.maxStreak = stats.currentStreak;
-      }
-    } else {
-      stats.currentStreak = 0;
     }
-    stats.lastPlayedDate = todayStr;
+
+    // Only update live consecutive streak if playing today's actual live challenge
+    if (isPlayingToday) {
+      const yesterday = new Date();
+      yesterday.setDate(yesterday.getDate() - 1);
+      const yesterdayStr = yesterday.toLocaleDateString("en-CA");
+
+      if (isWon) {
+        if (stats.lastPlayedDate === yesterdayStr || stats.lastPlayedDate === "") {
+          stats.currentStreak += 1;
+        } else if (stats.lastPlayedDate !== todayActual) {
+          stats.currentStreak = 1;
+        }
+        if (stats.currentStreak > stats.maxStreak) {
+          stats.maxStreak = stats.currentStreak;
+        }
+      } else {
+        stats.currentStreak = 0;
+      }
+      stats.lastPlayedDate = todayActual;
+    }
 
     localStorage.setItem(statsKey, JSON.stringify(stats));
   };
@@ -448,27 +478,271 @@ export default function DailyChallenge({ user, isGuestSession, selfName, onBack 
   };
 
 
+  const currentYear = new Date().getFullYear();
+  const YEARS = [currentYear - 1, currentYear];
+
+  const handlePrevMonth = () => {
+    if (archiveMonth === 0) {
+      if (archiveYear > YEARS[0]) {
+        setArchiveYear(archiveYear - 1);
+        setArchiveMonth(11);
+      }
+    } else {
+      setArchiveMonth(archiveMonth - 1);
+    }
+  };
+
+  const handleNextMonth = () => {
+    const now = new Date();
+    const isCurrentMonth = archiveYear === now.getFullYear() && archiveMonth >= now.getMonth();
+    if (isCurrentMonth) return;
+
+    if (archiveMonth === 11) {
+      if (archiveYear < YEARS[YEARS.length - 1]) {
+        setArchiveYear(archiveYear + 1);
+        setArchiveMonth(0);
+      }
+    } else {
+      setArchiveMonth(archiveMonth + 1);
+    }
+  };
+
+  const now = new Date();
+  const isNextMonthDisabled = archiveYear === now.getFullYear() && archiveMonth >= now.getMonth();
+  const daysInMonth = new Date(archiveYear, archiveMonth + 1, 0).getDate();
+  const firstDayOfWeek = new Date(archiveYear, archiveMonth, 1).getDay(); // 0 = Sun
+
   const stats = getStats();
   const winRate = stats.played > 0 ? Math.round((stats.won / stats.played) * 100) : 0;
 
   return (
     <div className="flex-1 w-full max-w-4xl mx-auto flex flex-col justify-start py-6 px-4 animate-scale-in">
-
-
-
-      {/* Header */}
-      <div className="flex justify-between items-center mb-6">
+      {/* Top Header & Mode Toggle */}
+      <div className="flex flex-col sm:flex-row justify-between items-center gap-4 mb-6">
         <button
           onClick={onBack}
-          className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-brand-textMuted hover:text-brand-light transition-colors py-2 px-3 glass-panel rounded-xl border border-brand-border/40 cursor-pointer"
+          className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-brand-textMuted hover:text-brand-light transition-colors py-2 px-3.5 glass-panel rounded-xl border border-brand-border/40 cursor-pointer self-start sm:self-auto"
         >
           <ArrowLeft className="w-4.5 h-4.5" /> Back to Menu
         </button>
-        <div className="flex items-center gap-2 text-brand-secondary bg-brand-secondary/10 border border-brand-secondary/30 rounded-xl px-4 py-1.5 text-xs font-black tracking-widest uppercase shadow-sm">
-          <Calendar className="w-4 h-4 text-brand-secondary animate-pulse" />
-          <span>DAILY CHALLENGE</span>
+
+        {/* Wordle-style Tab Switcher */}
+        <div className="flex items-center bg-brand-dark/70 p-1 rounded-2xl border border-brand-border/50 shadow-inner">
+          <button
+            onClick={() => {
+              setActiveTab("TODAY");
+              if (challengeData?.date !== todayActualStr) {
+                fetchDailyChallenge(todayActualStr);
+              }
+            }}
+            className={`px-3.5 py-1.5 text-xs font-black uppercase rounded-xl transition-all cursor-pointer flex items-center gap-1.5 ${
+              activeTab === "TODAY" && challengeData?.date === todayActualStr
+                ? "bg-brand-secondary text-brand-dark shadow-sm"
+                : "text-brand-textMuted hover:text-brand-light"
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            Today's Daily
+          </button>
+          <button
+            onClick={() => setActiveTab("ARCHIVE")}
+            className={`px-3.5 py-1.5 text-xs font-black uppercase rounded-xl transition-all cursor-pointer flex items-center gap-1.5 ${
+              activeTab === "ARCHIVE"
+                ? "bg-brand-secondary text-brand-dark shadow-sm"
+                : "text-brand-textMuted hover:text-brand-light"
+            }`}
+          >
+            <Calendar className="w-3.5 h-3.5" />
+            Archive (Takvim)
+          </button>
         </div>
       </div>
+
+      {/* ─── ARCHIVE / CALENDAR VIEW (WORDLE ARCHIVE STYLE) ──────────────── */}
+      {activeTab === "ARCHIVE" ? (
+        <div className="glass-panel p-6 sm:p-10 rounded-3xl border border-brand-border/50 max-w-2xl w-full mx-auto flex flex-col gap-6 shadow-2xl animate-scale-in my-2">
+          {/* Header Title with 2x2 Grid Icon */}
+          <div className="flex items-start gap-4">
+            <div className="w-12 h-12 rounded-xl bg-brand-dark/80 border border-brand-border/60 p-2 grid grid-cols-2 gap-1 shrink-0">
+              <div className="bg-emerald-500 rounded-sm" />
+              <div className="bg-brand-secondary rounded-sm" />
+              <div className="bg-brand-secondary rounded-sm" />
+              <div className="bg-emerald-500 rounded-sm" />
+            </div>
+            <div>
+              <h2 className="text-2xl sm:text-3xl font-black text-brand-light tracking-wide uppercase">
+                Wordle-Style Archive
+              </h2>
+              <p className="text-xs sm:text-sm text-brand-textMuted font-semibold mt-0.5">
+                Play past connection puzzles. Pick any day from the calendar.
+              </p>
+            </div>
+          </div>
+
+          {/* Month / Year Navigator */}
+          <div className="flex items-center justify-between sm:justify-center gap-4 sm:gap-6 border-y border-brand-border/30 py-4 my-1">
+            <button
+              onClick={handlePrevMonth}
+              className="p-2 sm:p-2.5 rounded-full border border-brand-border/60 bg-brand-dark/60 text-brand-textMuted hover:text-brand-light hover:border-brand-primary transition-all cursor-pointer"
+              title="Previous Month"
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </button>
+
+            <div className="flex items-center gap-3">
+              <div className="flex flex-col items-start gap-1">
+                <label className="text-[9px] font-black tracking-widest text-brand-textMuted uppercase">Month</label>
+                <select
+                  value={archiveMonth}
+                  onChange={(e) => setArchiveMonth(parseInt(e.target.value, 10))}
+                  className="bg-brand-dark/90 border border-brand-border/80 text-brand-light rounded-xl px-3 py-1.5 text-xs font-bold focus:outline-none focus:border-brand-primary cursor-pointer"
+                >
+                  {MONTH_NAMES.map((m, idx) => (
+                    <option key={m} value={idx}>{m}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex flex-col items-start gap-1">
+                <label className="text-[9px] font-black tracking-widest text-brand-textMuted uppercase">Year</label>
+                <select
+                  value={archiveYear}
+                  onChange={(e) => setArchiveYear(parseInt(e.target.value, 10))}
+                  className="bg-brand-dark/90 border border-brand-border/80 text-brand-light rounded-xl px-3 py-1.5 text-xs font-bold focus:outline-none focus:border-brand-primary cursor-pointer"
+                >
+                  {YEARS.map((y) => (
+                    <option key={y} value={y}>{y}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <button
+              onClick={handleNextMonth}
+              disabled={isNextMonthDisabled}
+              className="p-2 sm:p-2.5 rounded-full border border-brand-border/60 bg-brand-dark/60 text-brand-textMuted hover:text-brand-light hover:border-brand-primary transition-all cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+              title="Next Month"
+            >
+              <ChevronRight className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* Calendar Weekdays Row (S M T W T F S) */}
+          <div className="grid grid-cols-7 text-center font-black text-xs text-brand-textMuted uppercase tracking-wider pb-2 border-b border-brand-border/40">
+            {["S", "M", "T", "W", "T", "F", "S"].map((d, i) => (
+              <span key={i}>{d}</span>
+            ))}
+          </div>
+
+          {/* Days Grid */}
+          <div className="grid grid-cols-7 gap-y-5 gap-x-2 text-center items-center my-2">
+            {/* Empty spacers for days before day 1 */}
+            {Array.from({ length: firstDayOfWeek }).map((_, i) => (
+              <div key={`spacer-${i}`} className="w-10 h-10 sm:w-12 sm:h-12 mx-auto" />
+            ))}
+
+            {/* Days in Month */}
+            {Array.from({ length: daysInMonth }).map((_, i) => {
+              const dayNum = i + 1;
+              const dateStr = `${archiveYear}-${String(archiveMonth + 1).padStart(2, "0")}-${String(dayNum).padStart(2, "0")}`;
+              const isFuture = dateStr > todayActualStr;
+              const isToday = dateStr === todayActualStr;
+
+              let status = null;
+              const localSaved = localStorage.getItem(getDailyStorageKey(dateStr));
+              if (localSaved) {
+                try { status = JSON.parse(localSaved).result; } catch (e) {}
+              }
+
+              if (isFuture) {
+                return (
+                  <div key={dateStr} className="flex flex-col items-center justify-center">
+                    <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center opacity-30">
+                      <span className="w-2.5 h-2.5 rounded-full bg-slate-600 block" />
+                    </div>
+                    <span className="text-[11px] font-bold text-slate-600 mt-1">{dayNum}</span>
+                  </div>
+                );
+              }
+
+              return (
+                <div key={dateStr} className="flex flex-col items-center justify-center">
+                  <button
+                    onClick={() => {
+                      fetchDailyChallenge(dateStr);
+                      setActiveTab("TODAY");
+                    }}
+                    className={`w-10 h-10 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center transition-all duration-150 cursor-pointer shadow-sm relative ${
+                      status === "CORRECT"
+                        ? "bg-emerald-500/25 border-2 border-emerald-500 text-emerald-400 hover:scale-105"
+                        : status === "INCORRECT" || status === "TIMEOUT"
+                        ? "bg-rose-500/25 border-2 border-rose-500 text-rose-400 hover:scale-105"
+                        : isToday
+                        ? "bg-amber-400/15 border-2 border-amber-400 text-amber-400 hover:scale-105 ring-2 ring-amber-400/30"
+                        : "bg-brand-dark/70 border border-brand-border/70 text-slate-350 hover:border-brand-primary hover:bg-brand-primary/10 hover:text-white hover:scale-105"
+                    }`}
+                    title={
+                      status === "CORRECT"
+                        ? `Solved! (${dateStr})`
+                        : status
+                        ? `Attempted (${dateStr})`
+                        : `Play challenge for ${dateStr}`
+                    }
+                  >
+                    {status === "CORRECT" ? (
+                      <Check className="w-5 h-5 sm:w-6 sm:h-6 stroke-[3]" />
+                    ) : status === "INCORRECT" || status === "TIMEOUT" ? (
+                      <X className="w-5 h-5 stroke-[2.5]" />
+                    ) : isToday ? (
+                      <Sparkles className="w-4 h-4 fill-amber-400/20 text-amber-400 animate-pulse" />
+                    ) : null}
+                  </button>
+                  <span className={`text-[11px] font-black mt-1 ${isToday ? "text-amber-400 font-extrabold" : "text-slate-400"}`}>
+                    {dayNum}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Calendar Legend */}
+          <div className="flex flex-wrap items-center justify-center gap-4 pt-4 border-t border-brand-border/30 text-[10px] uppercase font-bold text-brand-textMuted">
+            <div className="flex items-center gap-1.5">
+              <span className="w-3.5 h-3.5 rounded-md bg-emerald-500/30 border border-emerald-500 flex items-center justify-center text-emerald-400 text-[9px] font-black">✓</span>
+              <span>Solved</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="w-3.5 h-3.5 rounded-md bg-rose-500/30 border border-rose-500 flex items-center justify-center text-rose-400 text-[9px] font-black">✗</span>
+              <span>Missed</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="w-3.5 h-3.5 rounded-md bg-amber-400/30 border border-amber-400" />
+              <span>Today</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="w-3.5 h-3.5 rounded-md bg-brand-dark border border-brand-border" />
+              <span>Unplayed</span>
+            </div>
+          </div>
+        </div>
+      ) : (
+        /* ─── ACTIVE DAILY GAME VIEW ─────────────────────────────────────── */
+        <>
+          {/* Active Archive Banner if playing a past date */}
+          {challengeData?.date && challengeData.date !== todayActualStr && (
+            <div className="mb-6 p-3.5 bg-amber-500/10 border border-amber-500/30 rounded-2xl flex items-center justify-between text-xs font-bold text-amber-300 animate-scale-in shadow-sm">
+              <div className="flex items-center gap-2">
+                <History className="w-4 h-4 text-amber-400" />
+                <span>Playing Historical Archive: <strong>{challengeData.date}</strong></span>
+              </div>
+              <button
+                onClick={() => setActiveTab("ARCHIVE")}
+                className="bg-amber-500/20 hover:bg-amber-500/30 px-3 py-1 rounded-xl text-[11px] font-black uppercase tracking-wider text-amber-300 transition-all cursor-pointer border-none"
+              >
+                Back to Calendar
+              </button>
+            </div>
+          )}
 
       {gameStatus === "LOADING" && (
         <div className="flex-1 flex flex-col items-center justify-center py-16 gap-4">
@@ -812,6 +1086,8 @@ export default function DailyChallenge({ user, isGuestSession, selfName, onBack 
           </div>
         </div>
       )}
-    </div>
-  );
+      </>
+    )}
+  </div>
+);
 }
