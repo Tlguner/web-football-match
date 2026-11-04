@@ -553,7 +553,7 @@ export default function DailyChallenge({ user, isGuestSession, selfName, onBack 
             }`}
           >
             <Calendar className="w-3.5 h-3.5" />
-            Archive (Takvim)
+            Archive
           </button>
         </div>
       </div>
