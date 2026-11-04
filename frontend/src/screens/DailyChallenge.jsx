@@ -558,7 +558,7 @@ export default function DailyChallenge({ user, isGuestSession, selfName, onBack 
         </div>
       </div>
 
-      {/* ─── ARCHIVE / CALENDAR VIEW (WORDLE ARCHIVE STYLE) ──────────────── */}
+      {/* ─── ARCHIVE / CALENDAR VIEW ──────────────── */}
       {activeTab === "ARCHIVE" ? (
         <div className="glass-panel p-6 sm:p-10 rounded-3xl border border-brand-border/50 max-w-2xl w-full mx-auto flex flex-col gap-6 shadow-2xl animate-scale-in my-2">
           {/* Header Title with 2x2 Grid Icon */}
@@ -571,7 +571,7 @@ export default function DailyChallenge({ user, isGuestSession, selfName, onBack 
             </div>
             <div>
               <h2 className="text-2xl sm:text-3xl font-black text-brand-light tracking-wide uppercase">
-                Wordle-Style Archive
+                Daily Challenge Archive
               </h2>
               <p className="text-xs sm:text-sm text-brand-textMuted font-semibold mt-0.5">
                 Play past connection puzzles. Pick any day from the calendar.
