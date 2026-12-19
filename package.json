@@ -13,7 +13,7 @@
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",
     "express": "^4.19.2",
-    "express-rate-limit": "^8.5.2",
+    "express-rate-limit": "^8.7.6",
     "google-auth-library": "^10.6.2",
     "jsonwebtoken": "^9.0.3",
     "nodemailer": "^10.3.1",
