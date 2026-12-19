@@ -1,0 +1,35 @@
+{
+  "expo": {
+    "name": "CrossTeam Clash",
+    "slug": "crossteam-clash",
+    "scheme": "crossteamclash",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "backgroundColor": "#0a0f0d"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.crossteamclash.app"
+    },
+    "android": {
+      "package": "com.crossteamclash.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#0a0f0d",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store"
+    ],
+    "web": {
+      "favicon": "./assets/favicon.png"
+    }
+  }
+}

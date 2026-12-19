@@ -4,6 +4,7 @@
 .env.*
 node_modules
 frontend
+mobile
 datasets
 kaggle
 scratch
