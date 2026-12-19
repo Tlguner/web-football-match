@@ -137,9 +137,32 @@ async function getAllTeamNames() {
   }
 }
 
+/**
+ * Ensure runtime security/sync tables exist in PostgreSQL (idempotent).
+ */
+async function initRuntimeTables() {
+  const pool = getPool();
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS user_daily_attempts (
+      user_id INTEGER NOT NULL,
+      date VARCHAR(20) NOT NULL,
+      result VARCHAR(20) NOT NULL,
+      selected_option_id INTEGER,
+      seconds_spent INTEGER DEFAULT 0,
+      created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (user_id, date),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_user_daily_attempts_user ON user_daily_attempts(user_id);
+  `);
+}
+
 module.exports = {
   getDB,
   getPool,
+  initRuntimeTables,
   getMatchingPlayers,
   getAllPlayerNames,
   getAllTeamNames

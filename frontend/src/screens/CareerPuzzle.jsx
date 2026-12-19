@@ -16,7 +16,6 @@ import {
 } from "lucide-react";
 import { logEvent } from "../utils/analytics";
 import { playCorrect, playWrong, playTimeout, playLevelUp } from "../utils/sounds";
-import { awardXP } from "../utils/xp";
 
 export default function CareerPuzzle({ user, isGuestSession, selfName, setUser, onBack }) {
   const [gameStatus, setGameStatus] = useState("LOADING"); // 'LOADING', 'PLAYING', 'ERROR'
@@ -47,6 +46,7 @@ export default function CareerPuzzle({ user, isGuestSession, selfName, setUser, 
   const isFetchingRef = useRef(false);
   const optionsRef = useRef(null);
   const autoNextTimeoutRef = useRef(null);
+  const sessionIdRef = useRef(null);
 
   // Fetch puzzle from backend (declared before effects)
   const fetchNextQuestion = async () => {
@@ -65,11 +65,13 @@ export default function CareerPuzzle({ user, isGuestSession, selfName, setUser, 
     setTimerSeconds(30);
 
     try {
-      const response = await fetch("/api/game/puzzle/question");
+      const sessionParam = sessionIdRef.current ? `?sessionId=${encodeURIComponent(sessionIdRef.current)}` : "";
+      const response = await fetch(`/api/game/puzzle/question${sessionParam}`);
       if (!activeRef.current) return;
 
       if (response.ok) {
         const data = await response.json();
+        if (data.sessionId) sessionIdRef.current = data.sessionId;
         setQuestion(data);
         setGameStatus("PLAYING");
       } else {
@@ -129,20 +131,21 @@ export default function CareerPuzzle({ user, isGuestSession, selfName, setUser, 
   // Handle Timeout
   const handleTimeout = async () => {
     if (!activeRef.current) return;
-    playTimeout();
-    setRoundFeedback("TIMEOUT");
-    setRevealMode(true);
-    updateStreak(false);
 
     try {
       const res = await fetch('/api/game/verify-answer', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          questionToken: question?.questionToken,
+          questionId: question?.questionId,
           selectedOptionId: null
         })
       });
+      if (res.status === 404) {
+        sessionIdRef.current = null;
+        fetchNextQuestion();
+        return;
+      }
       if (res.ok) {
         const data = await res.json();
         setQuestion((prev) => ({ ...prev, correctAnswer: data.correctAnswer }));
@@ -151,6 +154,10 @@ export default function CareerPuzzle({ user, isGuestSession, selfName, setUser, 
       console.error("Timeout verify error:", err);
     }
 
+    playTimeout();
+    setRoundFeedback("TIMEOUT");
+    setRevealMode(true);
+    setStreak(0);
     logEvent("PUZZLE_TIMEOUT", { playerName: question?.playerName }, user);
   };
 
@@ -162,47 +169,67 @@ export default function CareerPuzzle({ user, isGuestSession, selfName, setUser, 
     setRevealMode(true);
 
     let isCorrect = false;
+    let serverData = null;
     try {
       const res = await fetch('/api/game/verify-answer', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          questionToken: question?.questionToken,
+          questionId: question?.questionId,
           selectedOptionId: option.id
         })
       });
+      if (res.status === 404) {
+        // Server restarted or question expired — fetch a fresh puzzle without penalizing streak
+        sessionIdRef.current = null;
+        fetchNextQuestion();
+        return;
+      }
       if (res.ok) {
-        const data = await res.json();
-        isCorrect = data.isCorrect;
-        setQuestion((prev) => ({ ...prev, correctAnswer: data.correctAnswer }));
+        serverData = await res.json();
+        isCorrect = serverData.isCorrect;
+        setQuestion((prev) => ({ ...prev, correctAnswer: serverData.correctAnswer }));
       }
     } catch (err) {
       console.error("Option verify error:", err);
     }
 
-    setRoundFeedback(isCorrect ? "CORRECT" : "INCORRECT");
-    updateStreak(isCorrect);
+    setRoundFeedback(serverData?.timedOut ? "TIMEOUT" : (isCorrect ? "CORRECT" : "INCORRECT"));
 
     if (isCorrect) {
       playCorrect();
-      if (!isGuestSession && user) {
-        awardXP(10, "singleplayer").then((res) => {
-          if (!res || !activeRef.current) return;
-          if (res.leveledUp) {
+      const nextStreak = typeof serverData?.streak === 'number' ? serverData.streak : streak + 1;
+      setStreak(nextStreak);
+
+      if (isGuestSession || !user) {
+        if (nextStreak > bestStreak) {
+          setBestStreak(nextStreak);
+          localStorage.setItem(getPuzzleStorageKey(), nextStreak.toString());
+        }
+      } else {
+        if (typeof serverData?.bestStreak === 'number') {
+          setBestStreak(serverData.bestStreak);
+        } else if (nextStreak > bestStreak) {
+          setBestStreak(nextStreak);
+        }
+
+        if (serverData?.xpResult) {
+          if (serverData.xpResult.leveledUp) {
             playLevelUp();
           }
-          setPuzzleXPResult({
-            xpAwarded: 10,
-            oldXP: res.newXP - 10,
-            newXP: res.newXP,
-            oldLevel: Math.floor((res.newXP - 10) / 100) + 1,
-            newLevel: res.newLevel,
-            leveledUp: res.leveledUp
+          setPuzzleXPResult(serverData.xpResult);
+        }
+
+        if (setUser && (serverData?.xpResult || serverData?.newRecord)) {
+          setUser((prev) => {
+            if (!prev) return null;
+            return {
+              ...prev,
+              ...(serverData.xpResult ? { xp: serverData.xpResult.newXP, level: serverData.xpResult.newLevel } : {}),
+              ...(serverData.newRecord ? { puzzle_best_streak: serverData.bestStreak } : {}),
+            };
           });
-          if (setUser) {
-            setUser((prev) => prev ? { ...prev, xp: res.newXP, level: res.newLevel } : null);
-          }
-        });
+        }
       }
 
       // UX Improvement: Auto-advance after 3.5 seconds on correct answers
@@ -213,6 +240,7 @@ export default function CareerPuzzle({ user, isGuestSession, selfName, setUser, 
       }, 3500);
     } else {
       playWrong();
+      setStreak(0);
     }
 
     logEvent("PUZZLE_ANSWER", {
@@ -220,45 +248,6 @@ export default function CareerPuzzle({ user, isGuestSession, selfName, setUser, 
       isCorrect: isCorrect,
       timeSpent: 30 - timerSeconds
     }, user);
-  };
-
-  // Update streak logic
-  const updateStreak = async (isCorrect) => {
-    if (isCorrect) {
-      const nextStreak = streak + 1;
-      setStreak(nextStreak);
-      if (nextStreak > bestStreak) {
-        setBestStreak(nextStreak);
-        
-        if (!isGuestSession && user) {
-          try {
-            console.log(`[Puzzle] Saving new streak ${nextStreak} to server...`);
-            const res = await fetch("/api/game/puzzle/best-streak", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ streak: nextStreak })
-            });
-            console.log(`[Puzzle] Server responded with status ${res.status}`);
-            if (res.ok) {
-              const data = await res.json();
-              console.log("[Puzzle] Save response data:", data);
-              const freshRes = await fetch("/api/auth/me");
-              const freshUser = freshRes.ok ? await freshRes.json() : null;
-              console.log("[Puzzle] Synced fresh profile:", freshUser);
-              if (freshUser && setUser) {
-                setUser(freshUser);
-              }
-            }
-          } catch (e) {
-            console.error("Failed to save best streak to DB:", e);
-          }
-        } else {
-          localStorage.setItem(getPuzzleStorageKey(), nextStreak.toString());
-        }
-      }
-    } else {
-      setStreak(0);
-    }
   };
 
   const handlePlaceholderClick = () => {

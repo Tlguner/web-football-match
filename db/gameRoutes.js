@@ -1,8 +1,92 @@
 const express = require('express');
+const crypto = require('crypto');
 const router = express.Router();
-const jwt = require('jsonwebtoken');
 const db = require('./db');
-const { JWT_SECRET } = require('./authMiddleware');
+const { optionalAuth } = require('./authMiddleware');
+
+// ─── Server-Authoritative Question & Session Stores ──────────────────────────
+// Answers NEVER leave the server until verified; every questionId is one-time use.
+const pendingQuestions = new Map(); // questionId -> { mode, correctId, correctAnswer, ... }
+const gameSessions = new Map();     // sessionId  -> { mode, userId, lives, streak, ... }
+
+const QUESTION_TTL_MS = 10 * 60 * 1000;       // 10 minutes for SP / Puzzle
+const DAILY_QUESTION_TTL_MS = 30 * 60 * 1000; // 30 minutes for Daily (covers reading rules screen)
+const SESSION_IDLE_TTL_MS = 30 * 60 * 1000;   // 30 minutes idle timeout
+
+// Periodic cleanup so in-memory stores remain bounded
+setInterval(() => {
+  const now = Date.now();
+  for (const [id, q] of pendingQuestions.entries()) {
+    if (q.expiresAt <= now) {
+      pendingQuestions.delete(id);
+    }
+  }
+  for (const [id, s] of gameSessions.entries()) {
+    if (now - s.updatedAt > SESSION_IDLE_TTL_MS) {
+      gameSessions.delete(id);
+    }
+  }
+}, 5 * 60 * 1000).unref();
+
+/**
+ * Server-side XP calculator (Single Source of Truth — client cannot influence XP).
+ */
+function calculateServerXP({ mode, difficulty = 'normal', timeRemaining = 0, maxTime = 15, streak = 0 }) {
+  if (mode === 'puzzle') {
+    return 10;
+  }
+
+  let base = 10;
+  if (mode === 'singleplayer') {
+    if (difficulty === 'hard') base = 20;
+    else if (difficulty === 'normal') base = 15;
+    else base = 10;
+  } else if (mode === 'daily') {
+    base = 15;
+  }
+
+  const speedBonus = timeRemaining >= Math.ceil(maxTime * (2 / 3)) ? 5 : 0;
+
+  let streakBonus = 0;
+  if (mode === 'singleplayer') {
+    if (streak >= 10) streakBonus = 10;
+    else if (streak >= 5) streakBonus = 5;
+  }
+
+  return base + speedBonus + streakBonus;
+}
+
+/**
+ * Atomically awards XP and recalculates level in PostgreSQL.
+ */
+async function awardServerXP(database, userId, xpAmount) {
+  if (!userId || !xpAmount || xpAmount <= 0) return null;
+
+  const updated = await database.get(
+    `UPDATE users
+     SET xp = COALESCE(xp, 0) + ?,
+         level = FLOOR((COALESCE(xp, 0) + ?) / 100) + 1
+     WHERE id = ?
+     RETURNING xp, level`,
+    [xpAmount, xpAmount, userId]
+  );
+
+  if (!updated) return null;
+
+  const newXP = Number(updated.xp) || 0;
+  const newLevel = Number(updated.level) || 1;
+  const oldXP = Math.max(0, newXP - xpAmount);
+  const oldLevel = Math.floor(oldXP / 100) + 1;
+
+  return {
+    xpAwarded: xpAmount,
+    oldXP,
+    newXP,
+    oldLevel,
+    newLevel,
+    leveledUp: newLevel > oldLevel,
+  };
+}
 
 /**
  * GET /api/game/singleplayer/question
@@ -457,27 +541,45 @@ async function generateQuestionFromDB(difficulty, excludedPlayerIds = []) {
 }
 
 /**
- * Helper to strip raw answers and wrap question with a signed JWT token for safe client consumption
+ * Register a question in server-side memory and return ONLY safe public fields (no answer!).
  */
-function formatQuestionForClient(q) {
-  if (!q) return null;
-  const questionToken = jwt.sign(
-    {
-      correctId: q.correctAnswer ? q.correctAnswer.id : null,
-      correctAnswer: q.correctAnswer || null,
-      commonPlayersDetails: q.commonPlayersDetails || []
-    },
-    JWT_SECRET,
-    { expiresIn: '10m' }
-  );
-
-  return {
-    team1: q.team1,
-    team2: q.team2,
-    options: q.options,
-    date: q.date,
-    questionToken
+function registerPendingQuestion({
+  mode,
+  difficulty = null,
+  date = null,
+  sessionId = null,
+  userId = null,
+  correctId,
+  correctAnswer,
+  commonPlayersDetails = [],
+  maxTime = 15,
+  ttlMs = QUESTION_TTL_MS,
+  publicFields = {},
+}) {
+  const questionId = crypto.randomUUID();
+  const publicPayload = {
+    ...publicFields,
+    questionId,
+    ...(sessionId ? { sessionId } : {}),
   };
+
+  pendingQuestions.set(questionId, {
+    mode,
+    difficulty,
+    date,
+    sessionId,
+    userId,
+    correctId,
+    correctAnswer,
+    commonPlayersDetails,
+    maxTime,
+    createdAt: Date.now(),
+    startedAt: mode === 'daily' ? null : Date.now(),
+    expiresAt: Date.now() + ttlMs,
+    publicPayload,
+  });
+
+  return { questionId, publicPayload };
 }
 
 // Background replenisher helper
@@ -508,18 +610,62 @@ setTimeout(async () => {
 
 /**
  * GET /api/game/singleplayer/question
- * Pops a pre-cached question from the pool and schedules async replenishment.
+ * Starts or continues a server-tracked singleplayer run and returns a question WITHOUT the answer.
  */
-router.get('/singleplayer/question', async (req, res) => {
+router.get('/singleplayer/question', optionalAuth, async (req, res) => {
   try {
-    const difficulty = req.query.difficulty || 'hard';
+    const rawDiff = String(req.query.difficulty || 'hard').toLowerCase();
+    const difficulty = ['easy', 'normal', 'hard'].includes(rawDiff) ? rawDiff : 'hard';
+    const userId = req.user ? req.user.id : null;
+    const requestedSessionId = req.query.sessionId ? String(req.query.sessionId) : null;
+    const forceNewSession = req.query.newSession === '1' || req.query.newSession === 'true';
+
+    let session = null;
+    if (!forceNewSession && requestedSessionId && gameSessions.has(requestedSessionId)) {
+      const existing = gameSessions.get(requestedSessionId);
+      if (
+        existing.mode === 'singleplayer' &&
+        existing.difficulty === difficulty &&
+        existing.userId === userId &&
+        existing.lives > 0
+      ) {
+        session = existing;
+      }
+    }
+
+    if (!session) {
+      const newSessionId = crypto.randomUUID();
+      session = {
+        id: newSessionId,
+        mode: 'singleplayer',
+        userId,
+        difficulty,
+        lives: 3,
+        streak: 0,
+        accumulatedXP: 0,
+        runStartXP: null,
+        latestXPState: null,
+        activeQuestionId: null,
+        updatedAt: Date.now(),
+      };
+      gameSessions.set(newSessionId, session);
+    }
+
+    // Prevent skipping/cherry-picking: if an unanswered question is still active for this session, return it
+    if (session.activeQuestionId && pendingQuestions.has(session.activeQuestionId)) {
+      const activeQ = pendingQuestions.get(session.activeQuestionId);
+      if (activeQ.expiresAt > Date.now()) {
+        session.updatedAt = Date.now();
+        return res.json(activeQ.publicPayload);
+      }
+      pendingQuestions.delete(session.activeQuestionId);
+    }
 
     // Retrieve from pool
     let question = questionPools[difficulty].pop();
 
     // Trigger async replenishment in background if pool is running low
     if (questionPools[difficulty].length < POOL_TARGET_SIZE) {
-      // Executed non-blocking in backend event loop
       replenishPool(difficulty);
     }
 
@@ -532,123 +678,34 @@ router.get('/singleplayer/question', async (req, res) => {
       return res.status(500).json({ error: "Failed to generate singleplayer question." });
     }
 
-    return res.json(formatQuestionForClient(question));
+    const { questionId, publicPayload } = registerPendingQuestion({
+      mode: 'singleplayer',
+      difficulty,
+      sessionId: session.id,
+      userId,
+      correctId: question.correctAnswer.id,
+      correctAnswer: question.correctAnswer,
+      commonPlayersDetails: question.commonPlayersDetails || [],
+      maxTime: 15,
+      publicFields: {
+        team1: question.team1,
+        team2: question.team2,
+        options: question.options,
+      },
+    });
+
+    session.activeQuestionId = questionId;
+    session.updatedAt = Date.now();
+
+    return res.json(publicPayload);
   } catch (err) {
     console.error("Error serving singleplayer question:", err);
     return res.status(500).json({ error: "Failed to generate question." });
   }
 });
 
-/**
- * POST /api/game/singleplayer/highscore
- * Updates the user's highscore in database if they are logged in,
- * otherwise processed as a guest (no DB updates needed).
- */
-router.post('/singleplayer/highscore', async (req, res) => {
-  const cookieHeader = req.headers.cookie;
-  let token = null;
-
-  if (cookieHeader) {
-    const parsedCookie = cookieHeader
-      .split(';')
-      .map(c => c.trim())
-      .find(c => c.startsWith('token='));
-    if (parsedCookie) {
-      token = parsedCookie.split('=')[1];
-    }
-  }
-
-  const { score } = req.body;
-  if (score === undefined || typeof score !== 'number') {
-    return res.status(400).json({ error: "Score is required and must be a number." });
-  }
-
-  if (!token) {
-    return res.json({ message: "Guest score processed.", newHighScore: false });
-  }
-
-  try {
-    const { JWT_SECRET } = require('./authMiddleware');
-    const jwt = require('jsonwebtoken');
-    
-    jwt.verify(token, JWT_SECRET, async (err, decodedUser) => {
-      if (err) {
-        return res.json({ message: "Guest score processed." });
-      }
-
-      const database = await db.getDB();
-      const user = await database.get("SELECT singleplayer_highscore FROM users WHERE id = ?", [decodedUser.id]);
-      
-      if (user) {
-        const currentHigh = user.singleplayer_highscore || 0;
-        if (score > currentHigh) {
-          await database.run("UPDATE users SET singleplayer_highscore = ? WHERE id = ?", [score, decodedUser.id]);
-          console.log(`[Game] User ${decodedUser.username} updated Single Player high score to ${score}`);
-          return res.json({ message: "New highscore saved!", newHighScore: true });
-        }
-      }
-      return res.json({ message: "Score processed.", newHighScore: false });
-    });
-  } catch (err) {
-    console.error("Error saving highscore:", err);
-    return res.status(500).json({ error: "Failed to save highscore." });
-  }
-});
-
-/**
- * POST /api/game/puzzle/best-streak
- * Updates the user's best puzzle streak in database if they are logged in.
- */
-router.post('/puzzle/best-streak', async (req, res) => {
-  const cookieHeader = req.headers.cookie;
-  let token = null;
-
-  if (cookieHeader) {
-    const parsedCookie = cookieHeader
-      .split(';')
-      .map(c => c.trim())
-      .find(c => c.startsWith('token='));
-    if (parsedCookie) {
-      token = parsedCookie.split('=')[1];
-    }
-  }
-
-  const { streak } = req.body;
-  if (streak === undefined || typeof streak !== 'number') {
-    return res.status(400).json({ error: "Streak is required and must be a number." });
-  }
-
-  if (!token) {
-    return res.json({ message: "Guest streak processed.", newRecord: false });
-  }
-
-  try {
-    const { JWT_SECRET } = require('./authMiddleware');
-    const jwt = require('jsonwebtoken');
-    
-    jwt.verify(token, JWT_SECRET, async (err, decodedUser) => {
-      if (err) {
-        return res.json({ message: "Guest streak processed." });
-      }
-
-      const database = await db.getDB();
-      const user = await database.get("SELECT puzzle_best_streak FROM users WHERE id = ?", [decodedUser.id]);
-      
-      if (user) {
-        const currentBest = user.puzzle_best_streak || 0;
-        if (streak > currentBest) {
-          await database.run("UPDATE users SET puzzle_best_streak = ? WHERE id = ?", [streak, decodedUser.id]);
-          console.log(`[Game] User ${decodedUser.username} updated Puzzle Best Streak to ${streak}`);
-          return res.json({ message: "New puzzle best streak saved!", newRecord: true });
-        }
-      }
-      return res.json({ message: "Streak processed.", newRecord: false });
-    });
-  } catch (err) {
-    console.error("Error saving puzzle best streak:", err);
-    return res.status(500).json({ error: "Failed to save puzzle streak." });
-  }
-});
+// NOTE: Client-submitted /singleplayer/highscore and /puzzle/best-streak endpoints were removed.
+// Highscores and streaks are now tracked and persisted exclusively server-side inside /verify-answer.
 
 /**
  * GET /api/game/daily/archive
@@ -666,13 +723,71 @@ router.get('/daily/archive', async (req, res) => {
 });
 
 /**
- * GET /api/game/daily
- * Returns the cached daily challenge for a specific date (or today), or generates a new one.
+ * GET /api/game/daily/history
+ * Returns the authenticated user's daily challenge attempts from PostgreSQL (syncs Web + Mobile calendars).
  */
-router.get('/daily', async (req, res) => {
+router.get('/daily/history', optionalAuth, async (req, res) => {
+  if (!req.user) {
+    return res.json({ attempts: {} });
+  }
+
   try {
     const database = await db.getDB();
-    
+    const rows = await database.all(
+      'SELECT date, result, selected_option_id, seconds_spent FROM user_daily_attempts WHERE user_id = ? ORDER BY date DESC',
+      [req.user.id]
+    );
+    const attempts = {};
+    for (const row of rows) {
+      attempts[row.date] = {
+        result: row.result,
+        selectedOptionId: row.selected_option_id,
+        secondsSpent: row.seconds_spent || 0,
+      };
+    }
+    return res.json({ attempts });
+  } catch (err) {
+    console.error("Error fetching user daily history:", err);
+    return res.status(500).json({ error: "Failed to fetch daily history." });
+  }
+});
+
+/**
+ * POST /api/game/daily/start
+ * Marks the exact server timestamp when the player begins the 30s Daily Challenge timer.
+ */
+router.post('/daily/start', optionalAuth, (req, res) => {
+  const { questionId } = req.body || {};
+  if (!questionId) {
+    return res.status(400).json({ error: "questionId is required." });
+  }
+
+  const pending = pendingQuestions.get(questionId);
+  if (!pending || pending.mode !== 'daily' || pending.expiresAt <= Date.now()) {
+    return res.status(404).json({ error: "Daily challenge session not found or expired." });
+  }
+
+  if (pending.userId !== null && (!req.user || req.user.id !== pending.userId)) {
+    return res.status(403).json({ error: "Forbidden." });
+  }
+
+  if (!pending.startedAt) {
+    pending.startedAt = Date.now();
+  }
+
+  return res.json({ started: true });
+});
+
+/**
+ * GET /api/game/daily
+ * Returns the cached daily challenge for a specific date (or today), or generates a new one.
+ * Answers are withheld until verified; if the authenticated user already played this date, returns their recorded result.
+ */
+router.get('/daily', optionalAuth, async (req, res) => {
+  try {
+    const database = await db.getDB();
+    const userId = req.user ? req.user.id : null;
+
     // Calculate today's date in YYYY-MM-DD
     const today = new Date().toLocaleDateString('en-CA');
     let targetDate = today;
@@ -688,52 +803,91 @@ router.get('/daily', async (req, res) => {
       targetDate = requestedDate;
     }
 
-    // Check if we already generated a challenge for targetDate
+    // Load or generate challenge payload for targetDate
+    let payload = null;
     const challengeRow = await database.get('SELECT * FROM daily_challenges WHERE date = ?', [targetDate]);
 
     if (challengeRow) {
-      const payload = JSON.parse(challengeRow.options_json);
+      payload = JSON.parse(challengeRow.options_json);
       payload.date = targetDate;
-      return res.json(formatQuestionForClient(payload));
-    }
+    } else {
+      const recentDailies = await database.all('SELECT player_id FROM daily_challenges ORDER BY date DESC LIMIT 30');
+      const excludedPlayerIds = recentDailies.map(row => row.player_id).filter(id => id != null);
 
-    // Otherwise, generate a new challenge for targetDate
-    // Fetch player_id of the last 30 daily challenges to avoid duplicates
-    const recentDailies = await database.all('SELECT player_id FROM daily_challenges ORDER BY date DESC LIMIT 30');
-    const excludedPlayerIds = recentDailies.map(row => row.player_id).filter(id => id != null);
-
-    // We generate a 'normal' difficulty question for the Daily Challenge, excluding recent ones
-    const question = await generateQuestionFromDB('normal', excludedPlayerIds);
-    if (!question) {
-      return res.status(500).json({ error: "Failed to generate daily challenge." });
-    }
-
-    // Attach targetDate
-    question.date = targetDate;
-
-    // Save to the database (handle race conditions gracefully)
-    try {
-      await database.run(`
-        INSERT INTO daily_challenges (date, team1_id, team2_id, player_id, options_json)
-        VALUES (?, ?, ?, ?, ?)
-      `, [
-        targetDate,
-        question.team1.id,
-        question.team2.id,
-        question.correctAnswer.id,
-        JSON.stringify(question)
-      ]);
-    } catch (insertErr) {
-      const existing = await database.get('SELECT * FROM daily_challenges WHERE date = ?', [targetDate]);
-      if (existing) {
-        const payload = JSON.parse(existing.options_json);
-        payload.date = targetDate;
-        return res.json(formatQuestionForClient(payload));
+      const question = await generateQuestionFromDB('normal', excludedPlayerIds);
+      if (!question) {
+        return res.status(500).json({ error: "Failed to generate daily challenge." });
       }
-      throw insertErr;
+      question.date = targetDate;
+
+      try {
+        await database.run(`
+          INSERT INTO daily_challenges (date, team1_id, team2_id, player_id, options_json)
+          VALUES (?, ?, ?, ?, ?)
+        `, [
+          targetDate,
+          question.team1.id,
+          question.team2.id,
+          question.correctAnswer.id,
+          JSON.stringify(question)
+        ]);
+        payload = question;
+      } catch (insertErr) {
+        const existing = await database.get('SELECT * FROM daily_challenges WHERE date = ?', [targetDate]);
+        if (existing) {
+          payload = JSON.parse(existing.options_json);
+          payload.date = targetDate;
+        } else {
+          throw insertErr;
+        }
+      }
     }
 
-    return res.json(formatQuestionForClient(question));
+    // If authenticated user already completed this date on any device, return their saved attempt directly
+    if (userId) {
+      const existingAttempt = await database.get(
+        'SELECT result, selected_option_id, seconds_spent FROM user_daily_attempts WHERE user_id = ? AND date = ?',
+        [userId, targetDate]
+      );
+
+      if (existingAttempt) {
+        return res.json({
+          date: targetDate,
+          team1: payload.team1,
+          team2: payload.team2,
+          options: payload.options,
+          alreadyAttempted: true,
+          attempt: {
+            result: existingAttempt.result,
+            selectedOptionId: existingAttempt.selected_option_id,
+            secondsSpent: existingAttempt.seconds_spent || 0,
+          },
+          correctAnswer: payload.correctAnswer,
+          commonPlayersDetails: payload.commonPlayersDetails || [],
+        });
+      }
+    }
+
+    // Register unanswered daily challenge server-side (no answer sent to client)
+    const { publicPayload } = registerPendingQuestion({
+      mode: 'daily',
+      date: targetDate,
+      userId,
+      correctId: payload.correctAnswer.id,
+      correctAnswer: payload.correctAnswer,
+      commonPlayersDetails: payload.commonPlayersDetails || [],
+      maxTime: 30,
+      ttlMs: DAILY_QUESTION_TTL_MS,
+      publicFields: {
+        date: targetDate,
+        team1: payload.team1,
+        team2: payload.team2,
+        options: payload.options,
+        alreadyAttempted: false,
+      },
+    });
+
+    return res.json(publicPayload);
   } catch (err) {
     console.error("Error serving daily challenge:", err);
     return res.status(500).json({ error: "Failed to get daily challenge." });
@@ -791,11 +945,45 @@ function mapTransferTeamName(name) {
 
 /**
  * GET /api/game/puzzle/question
- * Generates a career path puzzle question.
+ * Generates a career path puzzle question and stores the answer server-side.
  */
-router.get('/puzzle/question', async (req, res) => {
+router.get('/puzzle/question', optionalAuth, async (req, res) => {
   try {
     const database = await db.getDB();
+    const userId = req.user ? req.user.id : null;
+    const requestedSessionId = req.query.sessionId ? String(req.query.sessionId) : null;
+    const forceNewSession = req.query.newSession === '1' || req.query.newSession === 'true';
+
+    let session = null;
+    if (!forceNewSession && requestedSessionId && gameSessions.has(requestedSessionId)) {
+      const existing = gameSessions.get(requestedSessionId);
+      if (existing.mode === 'puzzle' && existing.userId === userId) {
+        session = existing;
+      }
+    }
+
+    if (!session) {
+      const newSessionId = crypto.randomUUID();
+      session = {
+        id: newSessionId,
+        mode: 'puzzle',
+        userId,
+        streak: 0,
+        activeQuestionId: null,
+        updatedAt: Date.now(),
+      };
+      gameSessions.set(newSessionId, session);
+    }
+
+    // Prevent skipping unanswered puzzles without losing streak
+    if (session.activeQuestionId && pendingQuestions.has(session.activeQuestionId)) {
+      const activeQ = pendingQuestions.get(session.activeQuestionId);
+      if (activeQ.expiresAt > Date.now()) {
+        session.updatedAt = Date.now();
+        return res.json(activeQ.publicPayload);
+      }
+      pendingQuestions.delete(session.activeQuestionId);
+    }
     const ignoreList = new Set([
       'without club', 'retired', 'unknown', 'own youth', 'own youth', 'youth', 'own u19', 'own u17', 'career break', 'disqualification', 'ban', 'suspended'
     ]);
@@ -927,23 +1115,26 @@ router.get('/puzzle/question', async (req, res) => {
         ...distractors.map(d => ({ id: d.id, name: d.name, league: d.league }))
       ].sort(() => 0.5 - Math.random());
 
-      const questionToken = jwt.sign(
-        {
-          correctId: correctAnswer.id,
-          correctAnswer: { id: correctAnswer.id, name: correctAnswer.name, league: correctAnswer.league }
+      const { questionId, publicPayload } = registerPendingQuestion({
+        mode: 'puzzle',
+        sessionId: session.id,
+        userId,
+        correctId: correctAnswer.id,
+        correctAnswer: { id: correctAnswer.id, name: correctAnswer.name, league: correctAnswer.league },
+        maxTime: 30,
+        publicFields: {
+          playerName: randomPlayer.name,
+          playerPosition: randomPlayer.position,
+          playerCountry: randomPlayer.country,
+          path: pathCopy,
+          options: options,
         },
-        JWT_SECRET,
-        { expiresIn: '10m' }
-      );
-
-      return res.json({
-        playerName: randomPlayer.name,
-        playerPosition: randomPlayer.position,
-        playerCountry: randomPlayer.country,
-        path: pathCopy,
-        options: options,
-        questionToken
       });
+
+      session.activeQuestionId = questionId;
+      session.updatedAt = Date.now();
+
+      return res.json(publicPayload);
     }
 
     return res.status(500).json({ error: "Failed to generate puzzle question." });
@@ -955,28 +1146,230 @@ router.get('/puzzle/question', async (req, res) => {
 
 /**
  * POST /api/game/verify-answer
- * Statelessly verifies questionToken and returns whether choice was correct along with the verified answer.
+ * Server-authoritative answer verification, streak/highscore persistence, and XP awarding.
+ * Consumes questionId once so replay attacks are impossible.
  */
-router.post('/verify-answer', (req, res) => {
-  const { questionToken, selectedOptionId } = req.body;
+router.post('/verify-answer', optionalAuth, async (req, res) => {
+  const { questionId, selectedOptionId } = req.body || {};
 
-  if (!questionToken) {
-    return res.status(400).json({ error: "questionToken is required." });
+  if (!questionId || typeof questionId !== 'string') {
+    return res.status(400).json({ error: "questionId is required." });
   }
 
-  jwt.verify(questionToken, JWT_SECRET, (err, decoded) => {
-    if (err) {
-      return res.status(403).json({ error: "Invalid or expired question token." });
+  const pending = pendingQuestions.get(questionId);
+  if (!pending || pending.expiresAt <= Date.now()) {
+    pendingQuestions.delete(questionId);
+    return res.status(404).json({ error: "Question not found, already answered, or expired." });
+  }
+
+  // Ensure question belongs to the same user (prevents cross-user token theft)
+  if (pending.userId !== null && (!req.user || req.user.id !== pending.userId)) {
+    return res.status(403).json({ error: "Forbidden: Question belongs to another user." });
+  }
+
+  // Strictly one-time use: remove immediately before any async DB calls (prevents parallel replay!)
+  pendingQuestions.delete(questionId);
+
+  const now = Date.now();
+  const startTs = pending.startedAt || pending.createdAt;
+  const elapsedSec = Math.max(0, Math.round((now - startTs) / 1000));
+  const secondsSpent = Math.min(pending.maxTime, elapsedSec);
+  const timeRemaining = Math.max(0, pending.maxTime - secondsSpent);
+
+  // Allow 3s network latency grace period beyond the client countdown
+  const timedOut = selectedOptionId == null || (pending.startedAt != null && elapsedSec > pending.maxTime + 3);
+  const isCorrect = !timedOut && Number(selectedOptionId) === Number(pending.correctId);
+
+  try {
+    const database = await db.getDB();
+    const userId = req.user ? req.user.id : null;
+
+    // ─── SINGLEPLAYER MODE ───────────────────────────────────────────────
+    if (pending.mode === 'singleplayer') {
+      const session = pending.sessionId ? gameSessions.get(pending.sessionId) : null;
+      if (session) {
+        session.activeQuestionId = null;
+        session.updatedAt = now;
+      }
+
+      let streak = session ? session.streak : 0;
+      let lives = session ? session.lives : 0;
+      let xpResult = null;
+      let newHighScore = false;
+      let highScore = null;
+
+      if (isCorrect) {
+        streak += 1;
+        if (session) {
+          session.streak = streak;
+          if (streak % 5 === 0) {
+            session.lives = Math.min(3, session.lives + 1);
+          }
+          lives = session.lives;
+        }
+
+        if (userId) {
+          const earnedXP = calculateServerXP({
+            mode: 'singleplayer',
+            difficulty: pending.difficulty || 'normal',
+            timeRemaining,
+            maxTime: 15,
+            streak,
+          });
+          xpResult = await awardServerXP(database, userId, earnedXP);
+          if (session && xpResult) {
+            if (session.runStartXP === null) session.runStartXP = xpResult.oldXP;
+            session.accumulatedXP += earnedXP;
+            session.latestXPState = xpResult;
+          }
+
+          // Atomically update singleplayer highscore only when strictly beaten
+          const userRow = await database.get("SELECT singleplayer_highscore FROM users WHERE id = ?", [userId]);
+          const prevHigh = userRow ? (userRow.singleplayer_highscore || 0) : 0;
+          if (streak > prevHigh) {
+            await database.run("UPDATE users SET singleplayer_highscore = ? WHERE id = ?", [streak, userId]);
+            newHighScore = true;
+            highScore = streak;
+          } else {
+            highScore = prevHigh;
+          }
+        }
+      } else {
+        if (session) {
+          session.lives = Math.max(0, session.lives - 1);
+          lives = session.lives;
+        }
+      }
+
+      const gameOver = lives <= 0;
+      let runXPResult = null;
+      const accumulatedXP = session ? session.accumulatedXP : 0;
+
+      if (gameOver && session) {
+        if (session.accumulatedXP > 0 && session.latestXPState && session.runStartXP !== null) {
+          const oldLevel = Math.floor(session.runStartXP / 100) + 1;
+          runXPResult = {
+            xpAwarded: session.accumulatedXP,
+            oldXP: session.runStartXP,
+            newXP: session.latestXPState.newXP,
+            oldLevel,
+            newLevel: session.latestXPState.newLevel,
+            leveledUp: session.latestXPState.newLevel > oldLevel,
+          };
+        }
+        gameSessions.delete(session.id);
+      }
+
+      return res.json({
+        isCorrect,
+        timedOut,
+        correctAnswer: pending.correctAnswer,
+        commonPlayersDetails: pending.commonPlayersDetails || [],
+        streak,
+        lives,
+        gameOver,
+        newHighScore,
+        highScore,
+        accumulatedXP,
+        xpResult,
+        runXPResult,
+      });
     }
 
-    const isCorrect = selectedOptionId != null && Number(selectedOptionId) === Number(decoded.correctId);
+    // ─── CAREER PUZZLE MODE ──────────────────────────────────────────────
+    if (pending.mode === 'puzzle') {
+      const session = pending.sessionId ? gameSessions.get(pending.sessionId) : null;
+      if (session) {
+        session.activeQuestionId = null;
+        session.updatedAt = now;
+      }
 
-    return res.json({
-      isCorrect,
-      correctAnswer: decoded.correctAnswer,
-      commonPlayersDetails: decoded.commonPlayersDetails || []
-    });
-  });
+      let streak = session ? session.streak : 0;
+      let bestStreak = null;
+      let newRecord = false;
+      let xpResult = null;
+
+      if (isCorrect) {
+        streak += 1;
+        if (session) session.streak = streak;
+
+        if (userId) {
+          const earnedXP = calculateServerXP({ mode: 'puzzle' });
+          xpResult = await awardServerXP(database, userId, earnedXP);
+
+          const userRow = await database.get("SELECT puzzle_best_streak FROM users WHERE id = ?", [userId]);
+          const prevBest = userRow ? (userRow.puzzle_best_streak || 0) : 0;
+          if (streak > prevBest) {
+            await database.run("UPDATE users SET puzzle_best_streak = ? WHERE id = ?", [streak, userId]);
+            newRecord = true;
+            bestStreak = streak;
+          } else {
+            bestStreak = prevBest;
+          }
+        }
+      } else {
+        streak = 0;
+        if (session) session.streak = 0;
+      }
+
+      return res.json({
+        isCorrect,
+        timedOut,
+        correctAnswer: pending.correctAnswer,
+        streak,
+        bestStreak,
+        newRecord,
+        xpResult,
+      });
+    }
+
+    // ─── DAILY CHALLENGE MODE ────────────────────────────────────────────
+    if (pending.mode === 'daily') {
+      const attemptResult = timedOut ? 'TIMEOUT' : (isCorrect ? 'CORRECT' : 'INCORRECT');
+      let xpResult = null;
+      let alreadyRecorded = false;
+
+      if (userId && pending.date) {
+        // Atomic unique-key insert guarantees XP can NEVER be earned twice for the same (user_id, date)
+        const inserted = await database.get(
+          `INSERT INTO user_daily_attempts (user_id, date, result, selected_option_id, seconds_spent)
+           VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT (user_id, date) DO NOTHING
+           RETURNING user_id`,
+          [userId, pending.date, attemptResult, selectedOptionId != null ? Number(selectedOptionId) : null, secondsSpent]
+        );
+
+        if (inserted) {
+          if (attemptResult === 'CORRECT') {
+            const earnedXP = calculateServerXP({
+              mode: 'daily',
+              timeRemaining,
+              maxTime: 30,
+            });
+            xpResult = await awardServerXP(database, userId, earnedXP);
+          }
+        } else {
+          alreadyRecorded = true;
+        }
+      }
+
+      return res.json({
+        isCorrect,
+        timedOut,
+        result: attemptResult,
+        secondsSpent,
+        correctAnswer: pending.correctAnswer,
+        commonPlayersDetails: pending.commonPlayersDetails || [],
+        xpResult,
+        alreadyRecorded,
+      });
+    }
+
+    return res.status(400).json({ error: "Unknown question mode." });
+  } catch (err) {
+    console.error("[Verify Answer] Server error:", err);
+    return res.status(500).json({ error: "Failed to verify answer." });
+  }
 });
 
 module.exports = router;

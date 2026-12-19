@@ -38,7 +38,7 @@ const db = require("./db/db");
 const authRoutes = require("./db/authRoutes");
 const gameRoutes = require("./db/gameRoutes");
 const analyticsRoutes = require("./db/analyticsRoutes");
-const { JWT_SECRET } = require("./db/authMiddleware");
+const { extractSocketToken, verifyTokenString } = require("./db/authMiddleware");
 
 const app = express();
 app.set("trust proxy", 1);
@@ -144,10 +144,9 @@ app.get("/api/health", async (req, res) => {
   }
 });
 
-// Mount authentication API (with Auth limiters on login/register/xp routes)
+// Mount authentication API (with Auth limiters on login/register routes)
 app.use("/api/auth/login", authLimiter);
 app.use("/api/auth/register", authLimiter);
-app.use("/api/auth/award-xp", gameplayLimiter); // Apply rate limiter to prevent XP farming spam
 app.use("/api/auth", authRoutes);
 
 // Mount gameplay API (apply rate limit globally to protect all question/highscore endpoints)
@@ -220,11 +219,8 @@ async function verifyTurnstile(token, ip) {
   }
 }
 
-// Socket.io Middleware to authenticate connection handshake cookies
-io.use((socket, next) => {
-  const cookieHeader = socket.request.headers.cookie;
-  let token = null;
-
+// Socket.io Middleware to authenticate connection handshake (unified: Mobile Bearer/auth.token + Web cookie)
+io.use(async (socket, next) => {
   const authNickname =
     (socket.handshake.auth && socket.handshake.auth.nickname) ||
     (socket.handshake.query && socket.handshake.query.nickname);
@@ -234,67 +230,44 @@ io.use((socket, next) => {
       : `Guest ${playerCounter++}`;
   };
 
-  const turnstileToken = 
+  const turnstileToken =
     (socket.handshake.auth && socket.handshake.auth.turnstileToken) ||
     (socket.handshake.query && socket.handshake.query.turnstileToken);
 
-  const ip = socket.handshake.headers['x-forwarded-for'] || socket.handshake.address;
+  const ip = socket.handshake.headers["x-forwarded-for"] || socket.handshake.address;
+  const token = extractSocketToken(socket);
+  const decodedUser = verifyTokenString(token);
 
-  if (cookieHeader) {
-    const parsedCookie = cookieHeader
-      .split(";")
-      .map((c) => c.trim())
-      .find((c) => c.startsWith("token="));
-    if (parsedCookie) {
-      token = parsedCookie.split("=")[1];
-    }
+  if (decodedUser) {
+    socket.userId = decodedUser.id;
+    socket.username = decodedUser.username;
+    socket.isGuest = false;
+    return next();
   }
 
-  if (token) {
-    jwt.verify(token, JWT_SECRET, async (err, decodedUser) => {
-      if (err) {
-        // Fallback to Guest if token is invalid - REQUIRES Turnstile verification!
-        const isValid = await verifyTurnstile(turnstileToken, ip);
-        if (!isValid) {
-          return next(new Error("Security verification failed. Please refresh the page and try again."));
-        }
-        socket.userId = null;
-        socket.username = getGuestName();
-        socket.isGuest = true;
-        socket.mmr = 1000;
-        socket.league = "Bronze V";
-        socket.wins = 0;
-        socket.losses = 0;
-      } else {
-        socket.userId = decodedUser.id;
-        socket.username = decodedUser.username;
-        socket.isGuest = false;
-      }
-      next();
-    });
-  } else {
-    // Fallback to Guest if no token provided (allows low-friction onboarding) - REQUIRES Turnstile verification!
-    verifyTurnstile(turnstileToken, ip).then((isValid) => {
-      if (!isValid) {
-        return next(new Error("Security verification failed. Please refresh the page and try again."));
-      }
-      socket.userId = null;
-      socket.username = getGuestName();
-      socket.isGuest = true;
-      socket.mmr = 1000;
-      socket.league = "Bronze V";
-      socket.wins = 0;
-      socket.losses = 0;
-      next();
-    }).catch(err => {
-      next(new Error("Security verification error."));
-    });
+  // Fallback to Guest if no valid token provided - REQUIRES Turnstile verification!
+  try {
+    const isValid = await verifyTurnstile(turnstileToken, ip);
+    if (!isValid) {
+      return next(new Error("Security verification failed. Please refresh the page and try again."));
+    }
+    socket.userId = null;
+    socket.username = getGuestName();
+    socket.isGuest = true;
+    socket.mmr = 1000;
+    socket.league = "Bronze V";
+    socket.wins = 0;
+    socket.losses = 0;
+    return next();
+  } catch {
+    return next(new Error("Security verification error."));
   }
 });
 
-// Initialize Database connection on start
+// Initialize Database connection & runtime tables on start
 db.getDB()
-  .then(() => console.log("Database initialized successfully."))
+  .then(() => db.initRuntimeTables())
+  .then(() => console.log("Database & runtime tables initialized successfully."))
   .catch((err) => console.error("Failed to initialize database:", err));
 
 // Helper for logging analytics events directly on the server

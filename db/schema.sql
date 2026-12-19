@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS users (
     reset_token VARCHAR(255),
     reset_token_expires TIMESTAMPTZ,
     singleplayer_highscore INTEGER DEFAULT 0,
+    puzzle_best_streak INTEGER DEFAULT 0,
     otp_code VARCHAR(10),
     otp_expires TIMESTAMPTZ,
     is_verified INTEGER DEFAULT 0,
@@ -76,6 +77,18 @@ CREATE TABLE IF NOT EXISTS daily_challenges (
     FOREIGN KEY (player_id) REFERENCES players(id)
 );
 
+-- User Daily Attempts Table (prevents duplicate XP per day & syncs calendar across Web + Mobile)
+CREATE TABLE IF NOT EXISTS user_daily_attempts (
+    user_id INTEGER NOT NULL,
+    date VARCHAR(20) NOT NULL,
+    result VARCHAR(20) NOT NULL,
+    selected_option_id INTEGER,
+    seconds_spent INTEGER DEFAULT 0,
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, date),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
 -- Analytics Events Table
 CREATE TABLE IF NOT EXISTS analytics_events (
     id SERIAL PRIMARY KEY,
@@ -93,3 +106,4 @@ CREATE INDEX IF NOT EXISTS idx_player_teams_team ON player_teams(team_id);
 CREATE INDEX IF NOT EXISTS idx_player_transfers_player ON player_transfers(player_id);
 CREATE INDEX IF NOT EXISTS idx_analytics_events_type ON analytics_events(event_type);
 CREATE INDEX IF NOT EXISTS idx_analytics_events_created ON analytics_events(created_at);
+CREATE INDEX IF NOT EXISTS idx_user_daily_attempts_user ON user_daily_attempts(user_id);
