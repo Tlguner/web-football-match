@@ -1,0 +1,7 @@
+name: "CrossTeam Clash CodeQL Config"
+paths-ignore:
+  - datasets/**
+  - kaggle/**
+  - public/**
+  - scratch/**
+  - tests/**
