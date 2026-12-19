@@ -21,13 +21,10 @@ jobs:
           cache: 'npm'
 
       - name: Install Dependencies
-        run: npm install
+        run: npm ci --omit=dev
 
-      # - name: Run Linter (Uncomment when ESLint is added to package.json)
-      #   run: npm run lint
-
-      # - name: Run Tests (Uncomment when mocha/jest suites are configured)
-      #   run: npm test
+      - name: Run Security & API Tests
+        run: npm test
 
   docker-build:
     name: Docker Container Validation

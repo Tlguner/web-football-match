@@ -595,18 +595,20 @@ async function replenishPool(difficulty) {
 }
 
 // Background thread worker: Pre-populate cache pool lazily shortly after startup
-setTimeout(async () => {
-  try {
-    console.log("[Question Cache] Warming up in-memory singleplayer question pools...");
-    for (let i = 0; i < 5; i++) {
-      await replenishPool('easy');
-      await replenishPool('normal');
-      await replenishPool('hard');
+if (process.env.DATABASE_URL) {
+  setTimeout(async () => {
+    try {
+      console.log("[Question Cache] Warming up in-memory singleplayer question pools...");
+      for (let i = 0; i < 5; i++) {
+        await replenishPool('easy');
+        await replenishPool('normal');
+        await replenishPool('hard');
+      }
+    } catch (err) {
+      console.error("[Question Cache] Warmup failed:", err);
     }
-  } catch (err) {
-    console.error("[Question Cache] Warmup failed:", err);
-  }
-}, 3000);
+  }, 3000).unref();
+}
 
 /**
  * GET /api/game/singleplayer/question
