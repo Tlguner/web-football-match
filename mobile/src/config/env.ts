@@ -2,18 +2,32 @@ import Constants from "expo-constants";
 
 /**
  * Resolves the backend API base URL.
- * Priority:
- *  1. EXPO_PUBLIC_API_URL from mobile/.env or EAS build profile
- *  2. Auto-detected LAN host from Expo Go dev server (super handy when testing on iPhone SE 2!)
- *  3. Localhost fallback
+ * - Production (!__DEV__): Strictly requires an https:// EXPO_PUBLIC_API_URL (fail-fast).
+ * - Development (__DEV__): Uses EXPO_PUBLIC_API_URL if set, otherwise auto-detects
+ *   the Expo Go LAN host IP on port 3000 so physical devices (iPhone/Android) connect automatically.
  */
 function resolveApiBaseUrl(): string {
   const configured = process.env.EXPO_PUBLIC_API_URL?.trim();
+
+  if (!__DEV__) {
+    if (!configured) {
+      throw new Error(
+        "FATAL: EXPO_PUBLIC_API_URL must be configured for production builds."
+      );
+    }
+    if (!configured.startsWith("https://")) {
+      throw new Error(
+        "FATAL: EXPO_PUBLIC_API_URL must use https:// in production builds."
+      );
+    }
+    return configured.replace(/\/+$/, "");
+  }
+
   if (configured) {
     return configured.replace(/\/+$/, "");
   }
 
-  // In Expo Go dev mode, hostUri looks like "192.168.1.42:8081" — reuse that LAN IP on port 3000
+  // Dev-only: reuse Expo Go's LAN IP (e.g. "192.168.1.42:8081" -> "http://192.168.1.42:3000")
   const hostUri =
     Constants.expoConfig?.hostUri ??
     (Constants as unknown as { manifest2?: { extra?: { expoGo?: { debuggerHost?: string } } } })
