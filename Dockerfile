@@ -8,10 +8,13 @@ WORKDIR /usr/src/app
 COPY package*.json ./
 
 # Install production-only dependencies
-RUN npm ci --only=production
+RUN npm ci --omit=dev && npm cache clean --force
 
-# Copy remaining source code files
-COPY . .
+# Copy remaining source code files with non-root ownership
+COPY --chown=node:node . .
+
+# Run as non-root user for container hardening
+USER node
 
 # Expose server port
 EXPOSE 3000

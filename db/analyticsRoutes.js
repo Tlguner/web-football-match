@@ -9,13 +9,13 @@ const router = express.Router();
  * Public telemetry logging endpoint
  */
 router.post("/log", async (req, res) => {
-  const { sessionId, userId, username, eventType, eventData } = req.body;
-
-  if (!sessionId || !eventType) {
-    return res.status(400).json({ error: "Missing sessionId or eventType" });
-  }
-
   try {
+    const { sessionId, eventType } = req.body || {};
+
+    if (typeof sessionId !== "string" || !sessionId.trim() || typeof eventType !== "string" || !eventType.trim()) {
+      return res.status(400).json({ error: "Valid sessionId and eventType strings are required." });
+    }
+
     // Disabled DB logging to prevent PostgreSQL storage bloat (migrating to PostHog)
     return res.status(201).json({ success: true, message: "Telemetry received" });
   } catch (err) {
