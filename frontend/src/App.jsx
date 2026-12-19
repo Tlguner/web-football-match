@@ -861,6 +861,7 @@ export default function App() {
               user={user}
               isGuestSession={isGuestSession}
               selfName={selfName}
+              setUser={setUser}
               onBack={() => setScreen("MENU")}
             />
           }

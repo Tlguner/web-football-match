@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { logEvent } from "../utils/analytics";
 import { playCorrect, playWrong, playTimeout, playStreak, playLevelUp } from "../utils/sounds";
-import { calculateXP, awardXP } from "../utils/xp";
 import {
   Shield,
   Trophy,
@@ -46,8 +45,9 @@ export default function SinglePlayer({ user, isGuestSession, selfName, setUser, 
   const timerRef = useRef(null);
   const feedbackTimeoutRef = useRef(null);
   const isActiveRef = useRef(false);
+  const sessionIdRef = useRef(null);
 
-  // XP & Level-up states
+  // XP & Level-up states (server-authoritative)
   const [accumulatedXP, setAccumulatedXP] = useState(0);
   const [gameOverXPResult, setGameOverXPResult] = useState(null); // { xpAwarded, oldXP, newXP, oldLevel, newLevel, leveledUp }
 
@@ -106,20 +106,35 @@ export default function SinglePlayer({ user, isGuestSession, selfName, setUser, 
     setRoundFeedback("TIMEOUT");
     setRevealMode(true);
 
-    const nextLives = lives - 1;
-    setLives(nextLives);
+    let nextLives = Math.max(0, lives - 1);
+    let finalStreak = streak;
+    let runXPResult = null;
 
     try {
       const res = await fetch('/api/game/verify-answer', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          questionToken: question?.questionToken,
+          questionId: question?.questionId,
           selectedOptionId: null
         })
       });
+      if (res.status === 404) {
+        // Server restarted or session expired — reset cleanly so UI and server never desync
+        sessionIdRef.current = null;
+        setStreak(0);
+        setLives(3);
+        setRevealMode(false);
+        setRoundFeedback(null);
+        alert("Your game session expired (server restarted or timed out). Please start a new run.");
+        setGameState("MODE_SELECT");
+        return;
+      }
       if (res.ok) {
         const data = await res.json();
+        nextLives = typeof data.lives === 'number' ? data.lives : nextLives;
+        finalStreak = typeof data.streak === 'number' ? data.streak : finalStreak;
+        runXPResult = data.runXPResult || null;
         setQuestion((prev) => ({
           ...prev,
           correctAnswer: data.correctAnswer,
@@ -130,11 +145,13 @@ export default function SinglePlayer({ user, isGuestSession, selfName, setUser, 
       console.error("Timeout verification error:", err);
     }
 
+    setLives(nextLives);
+
     if (feedbackTimeoutRef.current) clearTimeout(feedbackTimeoutRef.current);
 
     if (nextLives <= 0) {
       feedbackTimeoutRef.current = setTimeout(
-        () => handleGameOver(streak),
+        () => handleGameOver(finalStreak, runXPResult),
         3000,
       );
     } else {
@@ -153,13 +170,26 @@ export default function SinglePlayer({ user, isGuestSession, selfName, setUser, 
     setTimerSeconds(15);
 
     try {
+      const sessionParam = sessionIdRef.current ? `&sessionId=${encodeURIComponent(sessionIdRef.current)}` : "";
       const response = await fetch(
-        `/api/game/singleplayer/question?difficulty=${difficulty}`,
+        `/api/game/singleplayer/question?difficulty=${difficulty}${sessionParam}`,
       );
       if (!isActiveRef.current) return;
 
+      if (response.status === 410) {
+        sessionIdRef.current = null;
+        setStreak(0);
+        setLives(0);
+        alert("Your game session expired. Please start a new run.");
+        setGameState("MODE_SELECT");
+        return;
+      }
+
       if (response.ok) {
         const data = await response.json();
+        if (data.sessionId) sessionIdRef.current = data.sessionId;
+        if (typeof data.lives === "number") setLives(data.lives);
+        if (typeof data.streak === "number") setStreak(data.streak);
         setQuestion(data);
       } else {
         alert("Error loading next question. Please try again.");
@@ -176,6 +206,7 @@ export default function SinglePlayer({ user, isGuestSession, selfName, setUser, 
   // Start the Game
   const startGame = async (chosenDifficulty) => {
     isActiveRef.current = true;
+    sessionIdRef.current = null;
     setDifficulty(chosenDifficulty);
     setLives(3);
     setStreak(0);
@@ -195,12 +226,13 @@ export default function SinglePlayer({ user, isGuestSession, selfName, setUser, 
     setLoadingQuestion(true);
     try {
       const response = await fetch(
-        `/api/game/singleplayer/question?difficulty=${chosenDifficulty}`,
+        `/api/game/singleplayer/question?difficulty=${chosenDifficulty}&newSession=1`,
       );
       if (!isActiveRef.current) return;
 
       if (response.ok) {
         const data = await response.json();
+        if (data.sessionId) sessionIdRef.current = data.sessionId;
         setQuestion(data);
         setTimerSeconds(15);
       } else {
@@ -228,22 +260,34 @@ export default function SinglePlayer({ user, isGuestSession, selfName, setUser, 
     setRevealMode(true);
 
     let isCorrect = false;
+    let serverData = null;
     try {
       const res = await fetch('/api/game/verify-answer', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          questionToken: question?.questionToken,
+          questionId: question?.questionId,
           selectedOptionId: option.id
         })
       });
+      if (res.status === 404) {
+        // Server restarted or session expired — reset cleanly so UI and server never desync
+        sessionIdRef.current = null;
+        setStreak(0);
+        setLives(3);
+        setRevealMode(false);
+        setRoundFeedback(null);
+        alert("Your game session expired (server restarted or timed out). Please start a new run.");
+        setGameState("MODE_SELECT");
+        return;
+      }
       if (res.ok) {
-        const data = await res.json();
-        isCorrect = data.isCorrect;
+        serverData = await res.json();
+        isCorrect = serverData.isCorrect;
         setQuestion((prev) => ({
           ...prev,
-          correctAnswer: data.correctAnswer,
-          commonPlayersDetails: data.commonPlayersDetails || []
+          correctAnswer: serverData.correctAnswer,
+          commonPlayersDetails: serverData.commonPlayersDetails || []
         }));
       }
     } catch (err) {
@@ -260,7 +304,8 @@ export default function SinglePlayer({ user, isGuestSession, selfName, setUser, 
     }, user);
 
     if (isCorrect) {
-      const nextStreak = streak + 1;
+      const nextStreak = typeof serverData?.streak === 'number' ? serverData.streak : streak + 1;
+      const nextLives = typeof serverData?.lives === 'number' ? serverData.lives : (nextStreak % 5 === 0 ? Math.min(3, lives + 1) : lives);
 
       // Play streak sound at milestones, otherwise normal correct sound
       if (nextStreak > 0 && nextStreak % 5 === 0) {
@@ -271,40 +316,42 @@ export default function SinglePlayer({ user, isGuestSession, selfName, setUser, 
 
       setRoundFeedback("CORRECT");
       setStreak(nextStreak);
-      if (nextStreak > highScore) {
-        setHighScore(nextStreak);
+      setLives(nextLives);
+
+      if (serverData?.newHighScore || nextStreak > highScore) {
+        const updatedHigh = typeof serverData?.highScore === 'number' ? serverData.highScore : nextStreak;
+        setHighScore(updatedHigh);
         setIsNewHighScore(true);
       }
 
-      // Gain an extra life at every 5 streak multiple (capped at 3 lives)
-      if (nextStreak > 0 && nextStreak % 5 === 0) {
-        setLives((prev) => Math.min(3, prev + 1));
+      // Sync server-awarded XP & highscore into user profile state
+      if (serverData?.accumulatedXP !== undefined) {
+        setAccumulatedXP(serverData.accumulatedXP);
       }
-
-      // Accumulate XP for authenticated users
-      if (!isGuestSession && user) {
-        const earned = calculateXP({
-          source: "singleplayer",
-          difficulty,
-          timeRemaining: timerSeconds,
-          maxTime: 15,
-          streak: nextStreak,
+      if (!isGuestSession && setUser && (serverData?.xpResult || serverData?.newHighScore)) {
+        setUser((prev) => {
+          if (!prev) return null;
+          return {
+            ...prev,
+            ...(serverData.xpResult ? { xp: serverData.xpResult.newXP, level: serverData.xpResult.newLevel } : {}),
+            ...(serverData.newHighScore ? { singleplayer_highscore: serverData.highScore } : {}),
+          };
         });
-        setAccumulatedXP((prev) => prev + earned);
       }
 
       if (feedbackTimeoutRef.current) clearTimeout(feedbackTimeoutRef.current);
       feedbackTimeoutRef.current = setTimeout(() => fetchNextQuestion(), 3000);
     } else {
       playWrong();
-      setRoundFeedback("INCORRECT");
-      const nextLives = lives - 1;
+      setRoundFeedback(serverData?.timedOut ? "TIMEOUT" : "INCORRECT");
+      const nextLives = typeof serverData?.lives === 'number' ? serverData.lives : Math.max(0, lives - 1);
+      const finalStreak = typeof serverData?.streak === 'number' ? serverData.streak : streak;
       setLives(nextLives);
 
       if (feedbackTimeoutRef.current) clearTimeout(feedbackTimeoutRef.current);
       if (nextLives <= 0) {
         feedbackTimeoutRef.current = setTimeout(
-          () => handleGameOver(streak),
+          () => handleGameOver(finalStreak, serverData?.runXPResult || null),
           3000,
         );
       } else {
@@ -316,45 +363,19 @@ export default function SinglePlayer({ user, isGuestSession, selfName, setUser, 
     }
   };
 
-  // Handle Game Over and Score Persistence
-  const handleGameOver = async (finalScore) => {
+  // Handle Game Over (authenticated highscore & XP were already persisted server-side!)
+  const handleGameOver = async (finalScore, runXPResult = null) => {
     if (!isActiveRef.current) return;
 
+    sessionIdRef.current = null;
     setGameState("GAME_OVER");
     if (timerRef.current) clearInterval(timerRef.current);
 
-    // Save score locally or server-side
-    if (!isGuestSession && user) {
-      try {
-        const response = await fetch("/api/game/singleplayer/highscore", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ score: finalScore }),
-        });
-        if (response.ok) {
-          const data = await response.json();
-          // Update user state if a new high score was reached
-          if (data.newHighScore && setUser) {
-            setUser(prev => prev ? { ...prev, singleplayer_highscore: finalScore } : null);
-            // Securely force sync user profile from server
-            fetch("/api/auth/me")
-              .then(res => res.ok ? res.json() : null)
-              .then(freshUser => {
-                if (freshUser && setUser) setUser(freshUser);
-              })
-              .catch(err => console.warn("Failed to sync user stats after highscore:", err));
-          }
-        }
-      } catch (err) {
-        console.error("Failed to save highscore to database:", err);
-      }
-    } else {
+    if (isGuestSession || !user) {
       const name = selfName || "anonymous_guest";
       const key = `crossteam_clash_singleplayer_highscore_${difficulty}_guest_${name}`;
       const fallbackKey = `crossteam_clash_singleplayer_highscore_guest_${name}`;
-      
+
       const currentLocal = localStorage.getItem(key);
       const currentHighScore = currentLocal ? parseInt(currentLocal, 10) : 0;
       if (finalScore > currentHighScore) {
@@ -366,32 +387,11 @@ export default function SinglePlayer({ user, isGuestSession, selfName, setUser, 
       if (finalScore > currentGlobalHighScore) {
         localStorage.setItem(fallbackKey, finalScore.toString());
       }
-    }
-
-    // Now, award the accumulated XP!
-    if (!isGuestSession && user && accumulatedXP > 0) {
-      try {
-        const result = await awardXP(accumulatedXP, "singleplayer");
-        if (result && isActiveRef.current) {
-          // Update user level/XP in parent state
-          if (setUser) {
-            setUser((prev) => prev ? { ...prev, xp: result.newXP, level: result.newLevel } : null);
-          }
-          if (result.leveledUp) {
-            playLevelUp();
-          }
-          setGameOverXPResult({
-            xpAwarded: accumulatedXP,
-            oldXP: result.newXP - accumulatedXP,
-            newXP: result.newXP,
-            oldLevel: Math.floor((result.newXP - accumulatedXP) / 100) + 1,
-            newLevel: result.newLevel,
-            leveledUp: result.leveledUp
-          });
-        }
-      } catch (err) {
-        console.error("Failed to award XP:", err);
+    } else if (runXPResult) {
+      if (runXPResult.leveledUp) {
+        playLevelUp();
       }
+      setGameOverXPResult(runXPResult);
     }
   };
 

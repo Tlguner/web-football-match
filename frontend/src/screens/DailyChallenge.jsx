@@ -24,14 +24,13 @@ import {
 } from "lucide-react";
 import { logEvent } from "../utils/analytics";
 import { playCorrect, playWrong, playTimeout, playLevelUp } from "../utils/sounds";
-import { calculateXP, awardXP } from "../utils/xp";
 
 const MONTH_NAMES = [
   "January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December"
 ];
 
-export default function DailyChallenge({ user, isGuestSession, selfName, onBack }) {
+export default function DailyChallenge({ user, isGuestSession, selfName, setUser, onBack }) {
   const [activeTab, setActiveTab] = useState("TODAY"); // 'TODAY' or 'ARCHIVE'
   const [gameStatus, setGameStatus] = useState("LOADING"); // 'LOADING', 'READY', 'PLAYING', 'COMPLETED'
   const [challengeData, setChallengeData] = useState(null);
@@ -67,6 +66,7 @@ export default function DailyChallenge({ user, isGuestSession, selfName, onBack 
   };
   const [copied, setCopied] = useState(false);
   const [dailyXPResult, setDailyXPResult] = useState(null);
+  const [serverAttempts, setServerAttempts] = useState({}); // { "YYYY-MM-DD": { result, secondsSpent, selectedOptionId } }
 
   // Time remaining to next daily challenge (midnight)
   const [timeToNext, setTimeToNext] = useState("");
@@ -75,10 +75,25 @@ export default function DailyChallenge({ user, isGuestSession, selfName, onBack 
   const countdownRef = useRef(null);
   const activeRef = useRef(false);
 
+  // Fetch authenticated user's daily archive history from PostgreSQL
+  async function fetchDailyHistory() {
+    if (isGuestSession || !user) return;
+    try {
+      const res = await fetch("/api/game/daily/history");
+      if (res.ok && activeRef.current) {
+        const data = await res.json();
+        setServerAttempts(data.attempts || {});
+      }
+    } catch (err) {
+      console.warn("Failed to sync daily history:", err);
+    }
+  }
+
   // Fetch challenge from API (for today or specific date)
   async function fetchDailyChallenge(targetDateStr = null) {
     try {
       setGameStatus("LOADING");
+      setDailyXPResult(null);
       const url = targetDateStr ? `/api/game/daily?date=${targetDateStr}` : "/api/game/daily";
       const response = await fetch(url);
       if (!activeRef.current) return;
@@ -86,10 +101,20 @@ export default function DailyChallenge({ user, isGuestSession, selfName, onBack 
       if (response.ok) {
         const data = await response.json();
         setChallengeData(data);
-        
-        // Check if user already played this date's challenge
+
+        // Prefer server-recorded attempt (syncs across devices & prevents replay!)
+        if (data.alreadyAttempted && data.attempt) {
+          setAttemptResult(data.attempt.result);
+          setSecondsSpent(data.attempt.secondsSpent || 0);
+          setSelectedOptionId(data.attempt.selectedOptionId);
+          setRevealMode(true);
+          setGameStatus("COMPLETED");
+          return;
+        }
+
+        // Guest fallback: check localStorage
         const localStatus = localStorage.getItem(getDailyStorageKey(data.date));
-        if (localStatus) {
+        if (localStatus && (isGuestSession || !user)) {
           const parsed = JSON.parse(localStatus);
           setAttemptResult(parsed.result);
           setSecondsSpent(parsed.secondsSpent || 0);
@@ -136,7 +161,10 @@ export default function DailyChallenge({ user, isGuestSession, selfName, onBack 
 
   useEffect(() => {
     activeRef.current = true;
-    setTimeout(() => fetchDailyChallenge(), 0);
+    setTimeout(() => {
+      fetchDailyChallenge();
+      fetchDailyHistory();
+    }, 0);
 
     // Start countdown timer to midnight
     updateCountdown();
@@ -181,6 +209,13 @@ export default function DailyChallenge({ user, isGuestSession, selfName, onBack 
     setRevealMode(false);
     setAttemptResult(null);
     setGameStatus("PLAYING");
+    if (challengeData?.questionId) {
+      fetch("/api/game/daily/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ questionId: challengeData.questionId }),
+      }).catch((err) => console.warn("Daily start ping failed:", err));
+    }
     logEvent("DAILY_CHALLENGE_START", { date: challengeData?.date }, user);
   };
 
@@ -192,10 +227,15 @@ export default function DailyChallenge({ user, isGuestSession, selfName, onBack 
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          questionToken: challengeData?.questionToken,
+          questionId: challengeData?.questionId,
           selectedOptionId: null
         })
       });
+      if (res.status === 404) {
+        // Server restarted or question expired — reload challenge cleanly without burning the player's attempt
+        fetchDailyChallenge(challengeData?.date);
+        return;
+      }
       if (res.ok) {
         const data = await res.json();
         setChallengeData((prev) => ({
@@ -207,6 +247,12 @@ export default function DailyChallenge({ user, isGuestSession, selfName, onBack 
     } catch (err) {
       console.error("Daily timeout verify error:", err);
     }
+    if (challengeData?.date) {
+      setServerAttempts((prev) => ({
+        ...prev,
+        [challengeData.date]: { result: "TIMEOUT", selectedOptionId: null, secondsSpent: 30 },
+      }));
+    }
     saveAttempt("TIMEOUT", null, 30);
   };
 
@@ -216,52 +262,58 @@ export default function DailyChallenge({ user, isGuestSession, selfName, onBack 
 
     setSelectedOptionId(option.id);
     let isCorrect = false;
+    let serverData = null;
 
     try {
       const res = await fetch('/api/game/verify-answer', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          questionToken: challengeData?.questionToken,
+          questionId: challengeData?.questionId,
           selectedOptionId: option.id
         })
       });
+      if (res.status === 404) {
+        // Server restarted or question expired — reload challenge cleanly without marking as failed
+        fetchDailyChallenge(challengeData?.date);
+        return;
+      }
       if (res.ok) {
-        const data = await res.json();
-        isCorrect = data.isCorrect;
+        serverData = await res.json();
+        isCorrect = serverData.isCorrect;
         setChallengeData((prev) => ({
           ...prev,
-          correctAnswer: data.correctAnswer,
-          commonPlayersDetails: data.commonPlayersDetails || []
+          correctAnswer: serverData.correctAnswer,
+          commonPlayersDetails: serverData.commonPlayersDetails || []
         }));
       }
     } catch (err) {
       console.error("Daily option verify error:", err);
     }
 
-    const timeSpent = 30 - timerSeconds;
-    const result = isCorrect ? "CORRECT" : "INCORRECT";
+    const timeSpent = typeof serverData?.secondsSpent === "number" ? serverData.secondsSpent : (30 - timerSeconds);
+    const result = serverData?.result || (isCorrect ? "CORRECT" : "INCORRECT");
 
-    if (isCorrect) {
+    if (challengeData?.date) {
+      setServerAttempts((prev) => ({
+        ...prev,
+        [challengeData.date]: { result, selectedOptionId: option.id, secondsSpent: timeSpent },
+      }));
+    }
+
+    if (result === "CORRECT") {
       playCorrect();
-      // Award XP
-      if (!isGuestSession && user) {
-        const earned = calculateXP({ source: "daily", timeRemaining: timerSeconds, maxTime: 30 });
-        awardXP(earned, "daily").then((res) => {
-          if (!res || !activeRef.current) return;
-          if (res.leveledUp) {
-            playLevelUp();
-          }
-          setDailyXPResult({
-            xpAwarded: earned,
-            oldXP: res.newXP - earned,
-            newXP: res.newXP,
-            oldLevel: Math.floor((res.newXP - earned) / 100) + 1,
-            newLevel: res.newLevel,
-            leveledUp: res.leveledUp
-          });
-        });
+      if (serverData?.xpResult) {
+        if (serverData.xpResult.leveledUp) {
+          playLevelUp();
+        }
+        setDailyXPResult(serverData.xpResult);
+        if (setUser) {
+          setUser((prev) => prev ? { ...prev, xp: serverData.xpResult.newXP, level: serverData.xpResult.newLevel } : null);
+        }
       }
+    } else if (result === "TIMEOUT") {
+      playTimeout();
     } else {
       playWrong();
     }
@@ -643,10 +695,12 @@ export default function DailyChallenge({ user, isGuestSession, selfName, onBack 
               const isFuture = dateStr > todayActualStr;
               const isToday = dateStr === todayActualStr;
 
-              let status = null;
-              const localSaved = localStorage.getItem(getDailyStorageKey(dateStr));
-              if (localSaved) {
-                try { status = JSON.parse(localSaved).result; } catch (e) {}
+              let status = serverAttempts[dateStr]?.result || null;
+              if (!status) {
+                const localSaved = localStorage.getItem(getDailyStorageKey(dateStr));
+                if (localSaved) {
+                  try { status = JSON.parse(localSaved).result; } catch (e) {}
+                }
               }
 
               if (isFuture) {

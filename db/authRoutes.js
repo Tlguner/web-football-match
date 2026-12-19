@@ -312,8 +312,10 @@ router.post("/login", authLimiter, async (req, res) => {
 
     console.log(`[Auth] User logged in: ${user.username}`);
     
-    // Return user details (without password hash!)
-    return res.json({
+    // Return user details (without password hash!).
+    // Mobile clients request a Bearer token explicitly via X-Client-Type: mobile so Web remains strictly httpOnly-cookie only.
+    const isMobileClient = String(req.headers["x-client-type"] || "").toLowerCase() === "mobile";
+    const responseBody = {
       id: user.id,
       username: user.username,
       avatar_url: user.avatar_url,
@@ -326,7 +328,11 @@ router.post("/login", authLimiter, async (req, res) => {
       is_admin: user.is_admin || 0,
       xp: user.xp || 0,
       level: user.level || 1,
-    });
+    };
+    if (isMobileClient) {
+      responseBody.token = token;
+    }
+    return res.json(responseBody);
   } catch (err) {
     console.error("Error during login:", err);
     return res.status(500).json({ message: "Server error during login." });
@@ -497,25 +503,15 @@ router.post("/google", authLimiter, async (req, res) => {
   try {
     let payload;
     try {
-      // In production, verify the cryptographic signature of the token against Google's public certs
+      // Strictly verify cryptographic signature of Google ID Token against Google's public certs
       const ticket = await googleClient.verifyIdToken({
         idToken: credential,
         audience: GOOGLE_CLIENT_ID,
       });
       payload = ticket.getPayload();
     } catch (verErr) {
-      console.warn("[Google Auth] Signature verification failed or developer client ID is a placeholder:", verErr.message);
-      
-      // Fallback/Mock mode for local developers who are testing the flow without registering standard client credentials:
-      // JWT is separated by periods: Header.Payload.Signature. The payload is Base64Url encoded JSON.
-      const parts = credential.split(".");
-      if (parts.length === 3) {
-        const decodedPayload = Buffer.from(parts[1], "base64").toString("utf-8");
-        payload = JSON.parse(decodedPayload);
-        console.log("[Google Auth] Sandboxing mode: Decoded ID token successfully:", payload.email);
-      } else {
-        throw new Error("Invalid Google ID token format.");
-      }
+      console.warn("[Google Auth] Signature verification failed:", verErr.message);
+      return res.status(401).json({ message: "Invalid or unverified Google ID token." });
     }
 
     if (!payload || !payload.email) {
@@ -574,7 +570,8 @@ router.post("/google", authLimiter, async (req, res) => {
       maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days in ms
     });
 
-    return res.json({
+    const isMobileClient = String(req.headers["x-client-type"] || "").toLowerCase() === "mobile";
+    const responseBody = {
       id: user.id,
       username: user.username,
       avatar_url: user.avatar_url,
@@ -587,7 +584,11 @@ router.post("/google", authLimiter, async (req, res) => {
       is_admin: user.is_admin || 0,
       xp: user.xp || 0,
       level: user.level || 1,
-    });
+    };
+    if (isMobileClient) {
+      responseBody.token = token;
+    }
+    return res.json(responseBody);
   } catch (err) {
     console.error("[Google Auth] Error during Google login:", err);
     return res.status(500).json({ message: "Server error during Google login." });
@@ -737,57 +738,8 @@ router.post("/resend-otp", otpResetLimiter, async (req, res) => {
   }
 });
 
-/**
- * POST /api/auth/award-xp
- * Awards XP to the authenticated user based on game performance.
- * Body: { xp: number, source: "singleplayer" | "daily" | "multiplayer" }
- * Returns: { newXP, newLevel, leveledUp }
- */
-router.post("/award-xp", authenticateToken, async (req, res) => {
-  const { xp, source } = req.body;
-
-  if (typeof xp !== "number" || xp <= 0) {
-    return res.status(400).json({ message: "Invalid XP value." });
-  }
-
-  const validSources = ["singleplayer", "daily", "multiplayer"];
-  if (!validSources.includes(source)) {
-    return res.status(400).json({ message: "Invalid XP source." });
-  }
-
-  try {
-    const database = await db.getDB();
-    const user = await database.get(
-      "SELECT id, xp, level FROM users WHERE id = ?",
-      [req.user.id]
-    );
-
-    if (!user) {
-      return res.status(404).json({ message: "User not found." });
-    }
-
-    const currentXP = user.xp || 0;
-    const currentLevel = user.level || 1;
-    const newXP = currentXP + xp;
-    // Level threshold: 100 XP per level
-    const newLevel = Math.floor(newXP / 100) + 1;
-    const leveledUp = newLevel > currentLevel;
-
-    await database.run(
-      "UPDATE users SET xp = ?, level = ? WHERE id = ?",
-      [newXP, newLevel, req.user.id]
-    );
-
-    if (leveledUp) {
-      console.log(`[XP] User ${req.user.username} leveled up to Level ${newLevel} (${newXP} XP total)`);
-    }
-
-    return res.json({ newXP, newLevel, leveledUp, xpAwarded: xp });
-  } catch (err) {
-    console.error("[XP] Error awarding XP:", err);
-    return res.status(500).json({ message: "Server error awarding XP." });
-  }
-});
+// NOTE: Client-driven POST /api/auth/award-xp was removed to prevent Broken Access Control.
+// XP is now calculated and awarded exclusively server-side upon verified game actions.
 
 /**
  * DELETE /api/auth/delete-account
