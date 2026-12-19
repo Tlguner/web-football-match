@@ -58,16 +58,18 @@ app.use((req, res, next) => {
     "max-age=31536000; includeSubDomains",
   );
 
-  // Content Security Policy (CSP) with fallback support
+  // Strict Content Security Policy (no unsafe-eval or unsafe-inline in script-src)
   res.setHeader(
     "Content-Security-Policy",
     "default-src 'self'; " +
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://accounts.google.com/gsi/client https://www.googletagmanager.com https://*.posthog.com https://challenges.cloudflare.com; " +
+      "script-src 'self' https://accounts.google.com/gsi/client https://challenges.cloudflare.com https://eu-assets.i.posthog.com https://*.posthog.com; " +
       "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style https://fonts.googleapis.com; " +
       "font-src 'self' https://fonts.gstatic.com; " +
       "img-src 'self' data: https://*.googleusercontent.com https://lh3.googleusercontent.com https://accounts.google.com; " +
       "frame-src 'self' https://accounts.google.com https://challenges.cloudflare.com; " +
-      "connect-src 'self' ws: wss: http: https:; " +
+      "connect-src 'self' wss://crossteam-clash.onrender.com ws://localhost:* http://localhost:* https://eu.i.posthog.com https://eu-assets.i.posthog.com https://accounts.google.com https://challenges.cloudflare.com; " +
+      "frame-ancestors 'self'; " +
+      "form-action 'self'; " +
       "object-src 'none'; " +
       "base-uri 'self';",
   );
@@ -208,20 +210,28 @@ function getLeagueByMMR(mmr) {
   return "Gold I";
 }
 
-// Helper to verify Cloudflare Turnstile token
+// Helper to verify Cloudflare Turnstile token (fail-closed in production)
 async function verifyTurnstile(token, ip) {
   const secretKey = process.env.TURNSTILE_SECRET_KEY;
   if (!secretKey) {
-    // Developer friendly fallback: if secret key is not set, allow connection (prints warning)
-    console.warn("[Turnstile Warning] TURNSTILE_SECRET_KEY is not defined in environment. Skipping token verification.");
+    if (process.env.NODE_ENV === "production") {
+      console.error("[Turnstile Error] TURNSTILE_SECRET_KEY is missing in production! Rejecting unverified guest connection.");
+      return false;
+    }
+    // Developer-only fallback for local development
+    console.warn("[Turnstile Warning] TURNSTILE_SECRET_KEY is not defined (dev mode). Skipping token verification.");
     return true;
+  }
+
+  if (typeof token !== "string" || !token.trim()) {
+    return false;
   }
 
   try {
     const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: `secret=${encodeURIComponent(secretKey)}&response=${encodeURIComponent(token)}&remoteip=${encodeURIComponent(ip)}`
+      body: `secret=${encodeURIComponent(secretKey)}&response=${encodeURIComponent(token)}&remoteip=${encodeURIComponent(ip || "")}`
     });
     
     const outcome = await response.json();
@@ -2086,6 +2096,28 @@ async function executeBotGuess(room, guess) {
 app.get("*", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "index.html"));
 });
+
+// Global Express error handler (handles malformed JSON payloads and prevents stack trace leaks)
+app.use((err, req, res, next) => {
+  if (err && (err.type === "entity.parse.failed" || (err instanceof SyntaxError && err.status === 400))) {
+    return res.status(400).json({ error: "Invalid JSON payload." });
+  }
+  console.error("[Express Error]:", err);
+  return res.status(500).json({ error: "Internal server error." });
+});
+
+// Last-resort safety nets so an unexpected async rejection never silently terminates live rooms
+process.on("unhandledRejection", (reason) => {
+  console.error("[Process] Unhandled Promise Rejection:", reason);
+});
+
+process.on("uncaughtException", (err) => {
+  console.error("[Process] Uncaught Exception:", err);
+});
+
+if (process.env.NODE_ENV === "production" && !process.env.TURNSTILE_SECRET_KEY) {
+  console.error("[Config Warning] TURNSTILE_SECRET_KEY is not set in production. Guest WebSocket connections will be blocked (fail-closed).");
+}
 
 // Start HTTP server
 const PORT = process.env.PORT || 3000;

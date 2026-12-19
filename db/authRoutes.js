@@ -45,6 +45,25 @@ function logOtpDebug(username, email, otpCode, type) {
   });
 }
 
+function parseStringField(value, { required = true, lowercase = false, maxLen = 512 } = {}) {
+  if (value === undefined || value === null || value === "") {
+    if (required) return { ok: false, error: "Required field is missing." };
+    return { ok: true, value: "" };
+  }
+  if (typeof value !== "string") {
+    return { ok: false, error: "Invalid input format." };
+  }
+  let s = value.trim();
+  if (lowercase) s = s.toLowerCase();
+  if (required && !s) {
+    return { ok: false, error: "Required field is missing." };
+  }
+  if (s.length > maxLen) {
+    return { ok: false, error: "Input exceeds maximum allowed length." };
+  }
+  return { ok: true, value: s };
+}
+
 function validatePassword(password) {
   if (password.length < 6) {
     return "Password must be at least 6 characters long.";
@@ -173,26 +192,33 @@ router.get("/config", (req, res) => {
  * Registers a new user with a securely hashed password and optional email.
  */
 router.post("/register", authLimiter, async (req, res) => {
-  const { username, password, email } = req.body;
-
-  const trimmedUsername = username ? username.trim() : "";
-  const trimmedPassword = password ? password.trim() : "";
-  const trimmedEmail = email ? email.trim().toLowerCase() : "";
-
-  if (!trimmedUsername || !trimmedPassword) {
-    return res.status(400).json({ message: "Username and password are required." });
-  }
-
-  if (trimmedUsername.length < 3) {
-    return res.status(400).json({ message: "Username must be at least 3 characters." });
-  }
-
-  const pwdValidationError = validatePassword(trimmedPassword);
-  if (pwdValidationError) {
-    return res.status(400).json({ message: pwdValidationError });
-  }
-
   try {
+    const { username, password, email } = req.body || {};
+
+    const u = parseStringField(username, { required: true, maxLen: 100 });
+    const p = parseStringField(password, { required: true, maxLen: 200 });
+    const e = parseStringField(email, { required: false, lowercase: true, maxLen: 255 });
+
+    if (!u.ok || !p.ok) {
+      return res.status(400).json({ message: "Valid username and password strings are required." });
+    }
+    if (!e.ok) {
+      return res.status(400).json({ message: "Invalid email format." });
+    }
+
+    const trimmedUsername = u.value;
+    const trimmedPassword = p.value;
+    const trimmedEmail = e.value;
+
+    if (trimmedUsername.length < 3) {
+      return res.status(400).json({ message: "Username must be at least 3 characters." });
+    }
+
+    const pwdValidationError = validatePassword(trimmedPassword);
+    if (pwdValidationError) {
+      return res.status(400).json({ message: pwdValidationError });
+    }
+
     const database = await db.getDB();
     
     // Check if username is already taken
@@ -259,16 +285,19 @@ router.post("/register", authLimiter, async (req, res) => {
  * Validates credentials and issues an httpOnly, sameSite secure JWT cookie.
  */
 router.post("/login", authLimiter, async (req, res) => {
-  const { username, password } = req.body;
-
-  const trimmedUsername = username ? username.trim() : "";
-  const trimmedPassword = password ? password.trim() : "";
-
-  if (!trimmedUsername || !trimmedPassword) {
-    return res.status(400).json({ message: "Username and password are required." });
-  }
-
   try {
+    const { username, password } = req.body || {};
+
+    const u = parseStringField(username, { required: true, maxLen: 255 });
+    const p = parseStringField(password, { required: true, maxLen: 200 });
+
+    if (!u.ok || !p.ok) {
+      return res.status(400).json({ message: "Valid username and password strings are required." });
+    }
+
+    const trimmedUsername = u.value;
+    const trimmedPassword = p.value;
+
     const database = await db.getDB();
 
     // Find user by username or email
@@ -380,14 +409,15 @@ router.get("/me", authenticateToken, async (req, res) => {
  * Generates a secure reset token and prints it to the console logs.
  */
 router.post("/forgot-password", otpResetLimiter, async (req, res) => {
-  const { email } = req.body;
-  const trimmedEmail = email ? email.trim().toLowerCase() : "";
-
-  if (!trimmedEmail) {
-    return res.status(400).json({ message: "Email address is required." });
-  }
-
   try {
+    const { email } = req.body || {};
+    const e = parseStringField(email, { required: true, lowercase: true, maxLen: 255 });
+
+    if (!e.ok) {
+      return res.status(400).json({ message: "Valid email address is required." });
+    }
+    const trimmedEmail = e.value;
+
     const database = await db.getDB();
     const user = await database.get("SELECT * FROM users WHERE LOWER(email) = ?", [trimmedEmail]);
     
@@ -437,20 +467,23 @@ router.post("/forgot-password", otpResetLimiter, async (req, res) => {
  * Verifies the token and hashes the new password.
  */
 router.post("/reset-password", otpResetLimiter, async (req, res) => {
-  const { token, password } = req.body;
-  const trimmedToken = token ? token.trim() : "";
-  const trimmedPassword = password ? password.trim() : "";
-
-  if (!trimmedToken || !trimmedPassword) {
-    return res.status(400).json({ message: "OTP code and new password are required." });
-  }
-
-  const pwdValidationError = validatePassword(trimmedPassword);
-  if (pwdValidationError) {
-    return res.status(400).json({ message: pwdValidationError });
-  }
-
   try {
+    const { token, password } = req.body || {};
+    const t = parseStringField(token, { required: true, maxLen: 64 });
+    const p = parseStringField(password, { required: true, maxLen: 200 });
+
+    if (!t.ok || !p.ok) {
+      return res.status(400).json({ message: "Valid OTP code and new password are required." });
+    }
+
+    const trimmedToken = t.value;
+    const trimmedPassword = p.value;
+
+    const pwdValidationError = validatePassword(trimmedPassword);
+    if (pwdValidationError) {
+      return res.status(400).json({ message: pwdValidationError });
+    }
+
     const database = await db.getDB();
     const user = await database.get(
       "SELECT * FROM users WHERE reset_token = ?", 
@@ -490,17 +523,16 @@ router.post("/reset-password", otpResetLimiter, async (req, res) => {
  * Authenticates a Google ID Token, registering or logging in the user dynamically.
  */
 router.post("/google", authLimiter, async (req, res) => {
-  const { credential } = req.body;
-
-  if (!GOOGLE_CLIENT_ID || !googleClient) {
-    return res.status(400).json({ message: "Google Authentication is not configured on this server." });
-  }
-
-  if (!credential) {
-    return res.status(400).json({ message: "Google ID token is required." });
-  }
-
   try {
+    const { credential } = req.body || {};
+
+    if (!GOOGLE_CLIENT_ID || !googleClient) {
+      return res.status(400).json({ message: "Google Authentication is not configured on this server." });
+    }
+
+    if (typeof credential !== "string" || !credential.trim()) {
+      return res.status(400).json({ message: "Valid Google ID token is required." });
+    }
     let payload;
     try {
       // Strictly verify cryptographic signature of Google ID Token against Google's public certs
@@ -632,15 +664,18 @@ router.get("/leaderboard", async (req, res) => {
  * Verifies the 6-digit OTP code to activate the user's account.
  */
 router.post("/verify-otp", otpResetLimiter, async (req, res) => {
-  const { username, otp } = req.body;
-  const trimmedUsername = username ? username.trim() : "";
-  const trimmedOtp = otp ? otp.trim() : "";
-
-  if (!trimmedUsername || !trimmedOtp) {
-    return res.status(400).json({ message: "Username and OTP code are required." });
-  }
-
   try {
+    const { username, otp } = req.body || {};
+    const u = parseStringField(username, { required: true, maxLen: 100 });
+    const o = parseStringField(otp, { required: true, maxLen: 20 });
+
+    if (!u.ok || !o.ok) {
+      return res.status(400).json({ message: "Valid username and OTP code are required." });
+    }
+
+    const trimmedUsername = u.value;
+    const trimmedOtp = o.value;
+
     const database = await db.getDB();
     const user = await database.get("SELECT * FROM users WHERE LOWER(username) = LOWER(?)", [trimmedUsername]);
     
@@ -680,14 +715,15 @@ router.post("/verify-otp", otpResetLimiter, async (req, res) => {
  * Generates and prints a new registration OTP code to the server logs.
  */
 router.post("/resend-otp", otpResetLimiter, async (req, res) => {
-  const { username } = req.body;
-  const trimmedUsername = username ? username.trim() : "";
-
-  if (!trimmedUsername) {
-    return res.status(400).json({ message: "Username is required." });
-  }
-
   try {
+    const { username } = req.body || {};
+    const u = parseStringField(username, { required: true, maxLen: 100 });
+
+    if (!u.ok) {
+      return res.status(400).json({ message: "Valid username is required." });
+    }
+    const trimmedUsername = u.value;
+
     const database = await db.getDB();
     const user = await database.get("SELECT * FROM users WHERE LOWER(username) = LOWER(?)", [trimmedUsername]);
 
