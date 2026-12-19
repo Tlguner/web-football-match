@@ -33,11 +33,13 @@ jobs:
       - run: npm audit --prefix frontend --omit=dev --audit-level=high
 
   osv-scanner:
-    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@v2.8.0
-    permissions:
-      contents: read
-      security-events: write
-      actions: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run OSV-Scanner on lockfiles
+        run: >
+          docker run --rm -v "$PWD:/src" ghcr.io/google/osv-scanner:latest
+          scan source -L /src/package-lock.json -L /src/frontend/package-lock.json
 
   gitleaks:
     runs-on: ubuntu-latest
