@@ -120,9 +120,14 @@ export default function SinglePlayer({ user, isGuestSession, selfName, setUser, 
         })
       });
       if (res.status === 404) {
-        // Server restarted or question expired — reload a fresh question without penalizing the player
+        // Server restarted or session expired — reset cleanly so UI and server never desync
         sessionIdRef.current = null;
-        fetchNextQuestion();
+        setStreak(0);
+        setLives(3);
+        setRevealMode(false);
+        setRoundFeedback(null);
+        alert("Your game session expired (server restarted or timed out). Please start a new run.");
+        setGameState("MODE_SELECT");
         return;
       }
       if (res.ok) {
@@ -171,9 +176,20 @@ export default function SinglePlayer({ user, isGuestSession, selfName, setUser, 
       );
       if (!isActiveRef.current) return;
 
+      if (response.status === 410) {
+        sessionIdRef.current = null;
+        setStreak(0);
+        setLives(0);
+        alert("Your game session expired. Please start a new run.");
+        setGameState("MODE_SELECT");
+        return;
+      }
+
       if (response.ok) {
         const data = await response.json();
         if (data.sessionId) sessionIdRef.current = data.sessionId;
+        if (typeof data.lives === "number") setLives(data.lives);
+        if (typeof data.streak === "number") setStreak(data.streak);
         setQuestion(data);
       } else {
         alert("Error loading next question. Please try again.");
@@ -255,9 +271,14 @@ export default function SinglePlayer({ user, isGuestSession, selfName, setUser, 
         })
       });
       if (res.status === 404) {
-        // Server restarted or question expired — fetch a fresh question without penalizing lives/streak
+        // Server restarted or session expired — reset cleanly so UI and server never desync
         sessionIdRef.current = null;
-        fetchNextQuestion();
+        setStreak(0);
+        setLives(3);
+        setRevealMode(false);
+        setRoundFeedback(null);
+        alert("Your game session expired (server restarted or timed out). Please start a new run.");
+        setGameState("MODE_SELECT");
         return;
       }
       if (res.ok) {

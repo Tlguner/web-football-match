@@ -82,23 +82,36 @@ const server = http.createServer(app);
 const io = new Server(server, {
   cors: {
     origin: (origin, callback) => {
-      // Allow requests with no origin (like mobile apps, curl, or same-origin)
+      // Allow requests with no origin (like native mobile apps, curl, or same-origin)
       if (!origin) {
         return callback(null, true);
       }
 
-      const allowedOrigins = [
-        "http://localhost",
-        "http://127.0.0.1",
-        "http://192.168",
-      ];
+      try {
+        const parsed = new URL(origin);
+        const host = parsed.hostname.toLowerCase();
+        const extraAllowed = (process.env.ALLOWED_ORIGINS || "")
+          .split(",")
+          .map((s) => s.trim().toLowerCase())
+          .filter(Boolean);
 
-      const isAllowed = allowedOrigins.some((o) => origin.startsWith(o)) || origin.endsWith(".onrender.com");
-      if (isAllowed) {
-        callback(null, true);
-      } else {
-        callback(new Error("Not allowed by CORS"));
+        const isProdOrigin =
+          host === "crossteam-clash.onrender.com" ||
+          extraAllowed.includes(origin.toLowerCase());
+        const isDevOrigin =
+          process.env.NODE_ENV !== "production" &&
+          (host === "localhost" ||
+            host === "127.0.0.1" ||
+            /^192\.168\.\d{1,3}\.\d{1,3}$/.test(host));
+
+        if (isProdOrigin || isDevOrigin) {
+          return callback(null, true);
+        }
+      } catch {
+        // Malformed Origin header
       }
+
+      return callback(new Error("Not allowed by CORS"));
     },
     methods: ["GET", "POST"],
     credentials: true,

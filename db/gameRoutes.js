@@ -651,14 +651,32 @@ router.get('/singleplayer/question', optionalAuth, async (req, res) => {
       gameSessions.set(newSessionId, session);
     }
 
-    // Prevent skipping/cherry-picking: if an unanswered question is still active for this session, return it
-    if (session.activeQuestionId && pendingQuestions.has(session.activeQuestionId)) {
+    // Prevent skipping/cherry-picking: handle any previously issued unanswered question on this session
+    if (session.activeQuestionId) {
       const activeQ = pendingQuestions.get(session.activeQuestionId);
-      if (activeQ.expiresAt > Date.now()) {
+      const isStillLive =
+        activeQ &&
+        activeQ.expiresAt > Date.now() &&
+        Date.now() - activeQ.createdAt <= (activeQ.maxTime + 5) * 1000;
+
+      if (isStillLive) {
         session.updatedAt = Date.now();
         return res.json(activeQ.publicPayload);
       }
+
+      // Expired or abandoned unanswered question counts as a timeout (-1 life)
       pendingQuestions.delete(session.activeQuestionId);
+      session.activeQuestionId = null;
+      session.lives = Math.max(0, session.lives - 1);
+      if (session.lives <= 0) {
+        gameSessions.delete(session.id);
+        return res.status(410).json({
+          error: "Session expired.",
+          sessionExpired: true,
+          lives: 0,
+          streak: session.streak,
+        });
+      }
     }
 
     // Retrieve from pool
@@ -691,6 +709,8 @@ router.get('/singleplayer/question', optionalAuth, async (req, res) => {
         team1: question.team1,
         team2: question.team2,
         options: question.options,
+        lives: session.lives,
+        streak: session.streak,
       },
     });
 
@@ -976,13 +996,22 @@ router.get('/puzzle/question', optionalAuth, async (req, res) => {
     }
 
     // Prevent skipping unanswered puzzles without losing streak
-    if (session.activeQuestionId && pendingQuestions.has(session.activeQuestionId)) {
+    if (session.activeQuestionId) {
       const activeQ = pendingQuestions.get(session.activeQuestionId);
-      if (activeQ.expiresAt > Date.now()) {
+      const isStillLive =
+        activeQ &&
+        activeQ.expiresAt > Date.now() &&
+        Date.now() - activeQ.createdAt <= (activeQ.maxTime + 5) * 1000;
+
+      if (isStillLive) {
         session.updatedAt = Date.now();
         return res.json(activeQ.publicPayload);
       }
+
+      // Expired or abandoned unanswered puzzle resets streak to 0
       pendingQuestions.delete(session.activeQuestionId);
+      session.activeQuestionId = null;
+      session.streak = 0;
     }
     const ignoreList = new Set([
       'without club', 'retired', 'unknown', 'own youth', 'own youth', 'youth', 'own u19', 'own u17', 'career break', 'disqualification', 'ban', 'suspended'
@@ -1128,6 +1157,7 @@ router.get('/puzzle/question', optionalAuth, async (req, res) => {
           playerCountry: randomPlayer.country,
           path: pathCopy,
           options: options,
+          streak: session.streak,
         },
       });
 
@@ -1176,8 +1206,9 @@ router.post('/verify-answer', optionalAuth, async (req, res) => {
   const secondsSpent = Math.min(pending.maxTime, elapsedSec);
   const timeRemaining = Math.max(0, pending.maxTime - secondsSpent);
 
-  // Allow 3s network latency grace period beyond the client countdown
-  const timedOut = selectedOptionId == null || (pending.startedAt != null && elapsedSec > pending.maxTime + 3);
+  // Allow 3s network latency grace period beyond the client countdown.
+  // Always enforced against startedAt, falling back to createdAt if /daily/start was skipped.
+  const timedOut = selectedOptionId == null || elapsedSec > pending.maxTime + 3;
   const isCorrect = !timedOut && Number(selectedOptionId) === Number(pending.correctId);
 
   try {
@@ -1330,6 +1361,9 @@ router.post('/verify-answer', optionalAuth, async (req, res) => {
       let alreadyRecorded = false;
 
       if (userId && pending.date) {
+        const today = new Date().toLocaleDateString('en-CA');
+        const isTodayChallenge = pending.date === today;
+
         // Atomic unique-key insert guarantees XP can NEVER be earned twice for the same (user_id, date)
         const inserted = await database.get(
           `INSERT INTO user_daily_attempts (user_id, date, result, selected_option_id, seconds_spent)
@@ -1340,7 +1374,8 @@ router.post('/verify-answer', optionalAuth, async (req, res) => {
         );
 
         if (inserted) {
-          if (attemptResult === 'CORRECT') {
+          // Award XP ONLY for today's live challenge — archive puzzles can be played for calendar completion without XP farming
+          if (attemptResult === 'CORRECT' && isTodayChallenge) {
             const earnedXP = calculateServerXP({
               mode: 'daily',
               timeRemaining,

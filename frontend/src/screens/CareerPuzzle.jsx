@@ -72,6 +72,7 @@ export default function CareerPuzzle({ user, isGuestSession, selfName, setUser, 
       if (response.ok) {
         const data = await response.json();
         if (data.sessionId) sessionIdRef.current = data.sessionId;
+        if (typeof data.streak === "number") setStreak(data.streak);
         setQuestion(data);
         setGameStatus("PLAYING");
       } else {
@@ -143,6 +144,8 @@ export default function CareerPuzzle({ user, isGuestSession, selfName, setUser, 
       });
       if (res.status === 404) {
         sessionIdRef.current = null;
+        setStreak(0);
+        alert("Your puzzle session expired. Starting a fresh streak.");
         fetchNextQuestion();
         return;
       }
@@ -180,8 +183,10 @@ export default function CareerPuzzle({ user, isGuestSession, selfName, setUser, 
         })
       });
       if (res.status === 404) {
-        // Server restarted or question expired — fetch a fresh puzzle without penalizing streak
+        // Server restarted or session expired — reset streak cleanly to stay in sync with server
         sessionIdRef.current = null;
+        setStreak(0);
+        alert("Your puzzle session expired. Starting a fresh streak.");
         fetchNextQuestion();
         return;
       }
