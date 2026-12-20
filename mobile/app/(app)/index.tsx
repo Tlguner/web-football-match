@@ -1,6 +1,5 @@
 import React, { useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   Pressable,
   RefreshControl,
@@ -69,9 +68,8 @@ function ModeCard({
 
 export default function MainMenuScreen() {
   const router = useRouter();
-  const { user, isGuest, guestName, logout, refreshProfile, deleteAccount } = useAuth();
+  const { user, isGuest, guestName, logout, refreshProfile } = useAuth();
   const [refreshing, setRefreshing] = useState(false);
-  const [deleting, setDeleting] = useState(false);
 
   const displayName = user?.username || guestName || "Player";
   const xpProgress = (user?.xp || 0) % 100;
@@ -86,17 +84,25 @@ export default function MainMenuScreen() {
     }
   };
 
-  const openRoute = (route: "/(app)/singleplayer" | "/(app)/daily" | "/(app)/puzzle") => {
+  const openRoute = (
+    route:
+      | "/(app)/singleplayer"
+      | "/(app)/daily"
+      | "/(app)/puzzle"
+      | "/(app)/multiplayer"
+      | "/(app)/leaderboard"
+      | "/(app)/profile"
+  ) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     router.push(route);
   };
 
-  const handleModeTap = (modeName: string, requiresAccount = false) => {
+  const handleMultiplayerTap = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    if (requiresAccount && isGuest) {
+    if (isGuest) {
       Alert.alert(
         "Account Required",
-        `${modeName} requires a free account so your MMR and online matches stay protected. Sign out of guest mode to register or log in?`,
+        "Online 1v1 Multiplayer requires a free account so your MMR and online matches stay protected. Sign out of guest mode to register or log in?",
         [
           { text: "Cancel", style: "cancel" },
           { text: "Go to Login", onPress: () => logout() },
@@ -104,31 +110,7 @@ export default function MainMenuScreen() {
       );
       return;
     }
-    Alert.alert(modeName, "Screen will be wired in the next milestone PR.");
-  };
-
-  const handleDeleteAccount = () => {
-    Alert.alert(
-      "Delete Account",
-      "This permanently deletes your CrossTeam Clash profile, MMR, XP, and history. This action cannot be undone.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete Permanently",
-          style: "destructive",
-          onPress: async () => {
-            setDeleting(true);
-            try {
-              await deleteAccount();
-            } catch (err) {
-              Alert.alert("Error", err instanceof Error ? err.message : "Could not delete account.");
-            } finally {
-              setDeleting(false);
-            }
-          },
-        },
-      ]
-    );
+    router.push("/(app)/multiplayer");
   };
 
   return (
@@ -160,8 +142,11 @@ export default function MainMenuScreen() {
           </Pressable>
         </View>
 
-        {/* Player Profile Summary Card */}
-        <View style={styles.profileCard}>
+        {/* Player Profile Summary Card (tap to open full Profile) */}
+        <Pressable
+          style={({ pressed }) => [styles.profileCard, pressed && styles.modeCardPressed]}
+          onPress={() => openRoute("/(app)/profile")}
+        >
           <View style={styles.profileTop}>
             <View style={styles.avatar}>
               <Text style={styles.avatarText}>{getInitials(displayName)}</Text>
@@ -170,10 +155,11 @@ export default function MainMenuScreen() {
               <Text style={styles.profileName}>{displayName}</Text>
               <Text style={styles.profileMeta}>
                 {isGuest
-                  ? "Guest Session (Solo Modes Unlocked)"
+                  ? "Guest Session (Tap for Profile)"
                   : `${user?.league || "Bronze V"} · Level ${user?.level || 1}`}
               </Text>
             </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textDim} />
           </View>
 
           {!isGuest && user && (
@@ -206,7 +192,7 @@ export default function MainMenuScreen() {
               </View>
             </>
           )}
-        </View>
+        </Pressable>
 
         {/* Solo & Daily Modes */}
         <Text style={styles.sectionHeader}>SOLO & CHALLENGES</Text>
@@ -240,44 +226,42 @@ export default function MainMenuScreen() {
           />
         </View>
 
-        {/* Online Multiplayer */}
-        <Text style={styles.sectionHeader}>ONLINE MULTIPLAYER ARENA</Text>
+        {/* Online Multiplayer & Rankings */}
+        <Text style={styles.sectionHeader}>ONLINE ARENA & RANKINGS</Text>
         <View style={styles.modeList}>
           <ModeCard
-            title="1v1 Quick & Ranked Match"
+            title="1v1 Quick, Ranked & Custom"
             subtitle={
               isGuest
                 ? "Sign in with a free account to compete live"
-                : "Live Socket.IO arena & MMR league climb"
+                : "Live Socket.IO arena, private rooms & MMR climb"
             }
             icon="trophy"
             accentColor={colors.info}
             accentBg={colors.infoSoft}
-            badge={isGuest ? "LOGIN" : "PR 3"}
+            badge={isGuest ? "LOGIN" : "LIVE"}
             locked={isGuest}
-            onPress={() => handleModeTap("Online 1v1 Multiplayer", true)}
+            onPress={handleMultiplayerTap}
+          />
+          <ModeCard
+            title="Global Leaderboard"
+            subtitle="Top 10 Ranked MMR & Singleplayer streaks"
+            icon="podium"
+            accentColor={colors.secondary}
+            accentBg={colors.secondarySoft}
+            badge="TOP 10"
+            onPress={() => openRoute("/(app)/leaderboard")}
+          />
+          <ModeCard
+            title="Player Profile"
+            subtitle="Division progress, career stats & account settings"
+            icon="person-circle"
+            accentColor={colors.primary}
+            accentBg={colors.primarySoft}
+            badge="STATS"
+            onPress={() => openRoute("/(app)/profile")}
           />
         </View>
-
-        {/* Account Management (Apple Guideline 5.1.1(v) in-app account deletion) */}
-        {!isGuest && user && (
-          <View style={styles.dangerZone}>
-            <Pressable
-              style={styles.deleteBtn}
-              onPress={handleDeleteAccount}
-              disabled={deleting}
-            >
-              {deleting ? (
-                <ActivityIndicator size="small" color={colors.danger} />
-              ) : (
-                <>
-                  <Ionicons name="trash-outline" size={15} color={colors.danger} />
-                  <Text style={styles.deleteBtnText}>Delete Account</Text>
-                </>
-              )}
-            </Pressable>
-          </View>
-        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -477,21 +461,5 @@ const styles = StyleSheet.create({
     fontSize: 9,
     fontWeight: "900",
     letterSpacing: 0.6,
-  },
-  dangerZone: {
-    marginTop: spacing.sm,
-    alignItems: "center",
-  },
-  deleteBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-  },
-  deleteBtnText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: colors.danger,
   },
 });

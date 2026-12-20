@@ -126,6 +126,47 @@ export interface CareerPuzzleVerifyResponse {
   xpResult: XPResult | null;
 }
 
+export interface RankedLeaderboardRow {
+  username: string;
+  mmr: number;
+  league: string;
+  wins: number;
+  losses: number;
+}
+
+export interface SingleplayerLeaderboardRow {
+  username: string;
+  singleplayer_highscore: number;
+  wins: number;
+  losses: number;
+}
+
+export interface AdminAnalyticsResponse {
+  summary: {
+    totalVisits: number;
+    uniqueVisitors: number;
+    singleplayerGames: number;
+    multiplayerGames: number;
+    totalGuesses: number;
+    correctGuesses: number;
+    correctRatio: number;
+    activeVisitors: number;
+    totalRegistered: number;
+    registrationsLastDay: number;
+    registrationsLastWeek: number;
+    registrationsLastMonth: number;
+  };
+  topPlayers: { name: string; count: number }[];
+  topClubs: { name: string; count: number }[];
+  recentEvents: {
+    event_type: string;
+    username: string;
+    created_at: string;
+    data: Record<string, unknown> | null;
+  }[];
+  dailyVisits: { date: string; count: number }[];
+}
+
 export const gameApi = {
   getSingleplayerQuestion(
     difficulty: Difficulty,
@@ -186,5 +227,23 @@ export const gameApi = {
       method: "POST",
       body: { questionId, selectedOptionId },
     });
+  },
+
+  getRankedLeaderboard(): Promise<RankedLeaderboardRow[]> {
+    return apiRequest<RankedLeaderboardRow[]>(
+      "/api/auth/leaderboard?type=ranked",
+      { authenticated: false }
+    );
+  },
+
+  getSingleplayerLeaderboard(): Promise<SingleplayerLeaderboardRow[]> {
+    return apiRequest<SingleplayerLeaderboardRow[]>(
+      "/api/auth/leaderboard?type=singleplayer",
+      { authenticated: false }
+    );
+  },
+
+  getAdminAnalytics(): Promise<AdminAnalyticsResponse> {
+    return apiRequest<AdminAnalyticsResponse>("/api/analytics/stats");
   },
 };
