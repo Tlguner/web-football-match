@@ -65,8 +65,13 @@ export default function MultiplayerScreen() {
 
   const socketRef = useRef<Socket | null>(null);
   const searchClockRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const intermissionRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mySocketIdRef = useRef<string | null>(null);
   const myNameRef = useRef<string>(user?.username || "");
+  const refreshProfileRef = useRef(refreshProfile);
+  refreshProfileRef.current = refreshProfile;
+
+  const userId = user?.id ?? null;
 
   // Connection & Global State
   const [connected, setConnected] = useState(false);
@@ -124,6 +129,10 @@ export default function MultiplayerScreen() {
   }, []);
 
   const resetArenaState = useCallback(() => {
+    if (intermissionRef.current) {
+      clearTimeout(intermissionRef.current);
+      intermissionRef.current = null;
+    }
     setMatchConfig(null);
     setArenaSubPhase("TEAM_SELECT");
     setRoomPlayers([]);
@@ -145,7 +154,7 @@ export default function MultiplayerScreen() {
   }, []);
 
   const connectSocket = useCallback(async () => {
-    if (isGuest || !user) {
+    if (isGuest || !userId) {
       setConnecting(false);
       setConnError("Online multiplayer requires a free account.");
       return;
@@ -285,10 +294,11 @@ export default function MultiplayerScreen() {
               ? Haptics.NotificationFeedbackType.Success
               : Haptics.NotificationFeedbackType.Error
           ).catch(() => {});
-          refreshProfile().catch(() => {});
+          refreshProfileRef.current().catch(() => {});
         } else {
           setArenaSubPhase("ROUND_OVER");
-          setTimeout(() => {
+          if (intermissionRef.current) clearTimeout(intermissionRef.current);
+          intermissionRef.current = setTimeout(() => {
             setArenaSubPhase((curr) => (curr === "ROUND_OVER" ? "TEAM_SELECT" : curr));
             setTeamQuery("");
           }, 4800);
@@ -300,6 +310,10 @@ export default function MultiplayerScreen() {
       });
 
       sock.on("rematchStarted", () => {
+        if (intermissionRef.current) {
+          clearTimeout(intermissionRef.current);
+          intermissionRef.current = null;
+        }
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
         setRoundResult(null);
         setRoundInfo(null);
@@ -310,6 +324,10 @@ export default function MultiplayerScreen() {
         setWrongGuessMsg(null);
         setOpponentLeft(false);
         setArenaSubPhase("TEAM_SELECT");
+      });
+
+      sock.on("rematchRejected", () => {
+        setOpponentLeft(true);
       });
 
       sock.on("opponentLeft", () => {
@@ -324,16 +342,20 @@ export default function MultiplayerScreen() {
       setConnecting(false);
       setConnError(err instanceof Error ? err.message : "Failed to initialize socket.");
     }
-  }, [isGuest, refreshProfile, resetArenaState, stopSearchClock, user]);
+  }, [isGuest, resetArenaState, stopSearchClock, userId]);
 
   useEffect(() => {
     connectSocket();
     return () => {
       stopSearchClock();
+      if (intermissionRef.current) {
+        clearTimeout(intermissionRef.current);
+        intermissionRef.current = null;
+      }
       if (socketRef.current) {
+        socketRef.current.emit("leaveRoom");
         socketRef.current.emit("leaveQueue");
         socketRef.current.emit("leaveRankedQueue");
-        socketRef.current.emit("leaveRoom");
         socketRef.current.removeAllListeners();
         socketRef.current.disconnect();
         socketRef.current = null;
