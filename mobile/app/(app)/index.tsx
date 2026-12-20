@@ -1,6 +1,5 @@
 import React, { useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   Pressable,
   RefreshControl,
@@ -69,9 +68,8 @@ function ModeCard({
 
 export default function MainMenuScreen() {
   const router = useRouter();
-  const { user, isGuest, guestName, logout, refreshProfile, deleteAccount } = useAuth();
+  const { user, isGuest, guestName, logout, refreshProfile } = useAuth();
   const [refreshing, setRefreshing] = useState(false);
-  const [deleting, setDeleting] = useState(false);
 
   const displayName = user?.username || guestName || "Player";
   const xpProgress = (user?.xp || 0) % 100;
@@ -113,30 +111,6 @@ export default function MainMenuScreen() {
       return;
     }
     router.push("/(app)/multiplayer");
-  };
-
-  const handleDeleteAccount = () => {
-    Alert.alert(
-      "Delete Account",
-      "This permanently deletes your CrossTeam Clash profile, MMR, XP, and history. This action cannot be undone.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete Permanently",
-          style: "destructive",
-          onPress: async () => {
-            setDeleting(true);
-            try {
-              await deleteAccount();
-            } catch (err) {
-              Alert.alert("Error", err instanceof Error ? err.message : "Could not delete account.");
-            } finally {
-              setDeleting(false);
-            }
-          },
-        },
-      ]
-    );
   };
 
   return (
@@ -288,26 +262,6 @@ export default function MainMenuScreen() {
             onPress={() => openRoute("/(app)/profile")}
           />
         </View>
-
-        {/* Account Management (Apple Guideline 5.1.1(v) in-app account deletion) */}
-        {!isGuest && user && (
-          <View style={styles.dangerZone}>
-            <Pressable
-              style={styles.deleteBtn}
-              onPress={handleDeleteAccount}
-              disabled={deleting}
-            >
-              {deleting ? (
-                <ActivityIndicator size="small" color={colors.danger} />
-              ) : (
-                <>
-                  <Ionicons name="trash-outline" size={15} color={colors.danger} />
-                  <Text style={styles.deleteBtnText}>Delete Account</Text>
-                </>
-              )}
-            </Pressable>
-          </View>
-        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -507,21 +461,5 @@ const styles = StyleSheet.create({
     fontSize: 9,
     fontWeight: "900",
     letterSpacing: 0.6,
-  },
-  dangerZone: {
-    marginTop: spacing.sm,
-    alignItems: "center",
-  },
-  deleteBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-  },
-  deleteBtnText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: colors.danger,
   },
 });

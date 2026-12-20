@@ -2,16 +2,21 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import * as Haptics from "expo-haptics";
 import { gameApi } from "../../src/api/gameApi";
 import { GameTopBar } from "../../src/components/GameUI";
 import { useAuth } from "../../src/context/AuthContext";
@@ -29,6 +34,8 @@ export default function ProfileScreen() {
 
   const [refreshing, setRefreshing] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
   const [dailySolved, setDailySolved] = useState(0);
 
   const loadExtras = useCallback(async () => {
@@ -58,40 +65,37 @@ export default function ProfileScreen() {
     }
   };
 
-  const handleDeleteAccount = () => {
-    Alert.alert(
-      "Delete Account",
-      "This permanently deletes your CrossTeam Clash profile, MMR, XP, and daily history. This cannot be undone.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete Permanently",
-          style: "destructive",
-          onPress: async () => {
-            setDeleting(true);
-            try {
-              await deleteAccount();
-            } catch (err) {
-              Alert.alert(
-                "Error",
-                err instanceof Error ? err.message : "Could not delete account."
-              );
-            } finally {
-              setDeleting(false);
-            }
-          },
-        },
-      ]
-    );
+  const openDeleteConfirmation = () => {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
+    setDeleteConfirmText("");
+    setShowDeleteModal(true);
+  };
+
+  const confirmDeleteAccount = async () => {
+    if (deleteConfirmText.trim().toUpperCase() !== "DELETE") return;
+    setDeleting(true);
+    try {
+      await deleteAccount();
+      setShowDeleteModal(false);
+    } catch (err) {
+      Alert.alert(
+        "Error",
+        err instanceof Error ? err.message : "Could not delete account."
+      );
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const displayName = user?.username || guestName || "Guest";
+  const isAdmin = !isGuest && Number(user?.is_admin) === 1;
   const wins = user?.wins || 0;
   const losses = user?.losses || 0;
   const totalMatches = wins + losses;
   const winRate = totalMatches > 0 ? Math.round((wins / totalMatches) * 100) : 0;
   const xpProgress = (user?.xp || 0) % 100;
   const mmrProgress = (user?.mmr || 1000) % 100;
+  const canConfirmDelete = deleteConfirmText.trim().toUpperCase() === "DELETE";
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -119,7 +123,15 @@ export default function ProfileScreen() {
           <View style={styles.avatar}>
             <Text style={styles.avatarText}>{getInitials(displayName)}</Text>
           </View>
-          <Text style={styles.username}>{displayName}</Text>
+          <View style={styles.nameRow}>
+            <Text style={styles.username}>{displayName}</Text>
+            {isAdmin && (
+              <View style={styles.adminPill}>
+                <Ionicons name="shield-checkmark" size={11} color={colors.bgDark} />
+                <Text style={styles.adminPillText}>ADMIN</Text>
+              </View>
+            )}
+          </View>
           {!isGuest && user?.email ? (
             <Text style={styles.email}>{user.email}</Text>
           ) : null}
@@ -132,6 +144,28 @@ export default function ProfileScreen() {
             </Text>
           </View>
         </View>
+
+        {/* Admin Telemetry Shortcut (Admins Only) */}
+        {isAdmin && (
+          <Pressable
+            style={({ pressed }) => [styles.adminCard, pressed && { opacity: 0.85 }]}
+            onPress={() => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+              router.push("/(app)/admin");
+            }}
+          >
+            <View style={styles.adminIconWrap}>
+              <Ionicons name="analytics" size={22} color={colors.primary} />
+            </View>
+            <View style={styles.adminCardText}>
+              <Text style={styles.adminCardTitle}>Admin Telemetry Dashboard</Text>
+              <Text style={styles.adminCardSub}>
+                Live online visitors, signups, top clubs & event stream
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.primary} />
+          </Pressable>
+        )}
 
         {isGuest ? (
           <View style={styles.guestCard}>
@@ -226,25 +260,83 @@ export default function ProfileScreen() {
                   <Ionicons name="log-out-outline" size={18} color={colors.text} />
                   <Text style={styles.logoutText}>Log Out</Text>
                 </Pressable>
-                <Pressable
-                  style={styles.deleteBtn}
-                  onPress={handleDeleteAccount}
-                  disabled={deleting}
-                >
-                  {deleting ? (
-                    <ActivityIndicator size="small" color={colors.danger} />
-                  ) : (
-                    <>
-                      <Ionicons name="trash-outline" size={16} color={colors.danger} />
-                      <Text style={styles.deleteText}>Delete Account Permanently</Text>
-                    </>
-                  )}
-                </Pressable>
+
+                <View style={styles.dangerSection}>
+                  <Text style={styles.dangerLabel}>DANGER ZONE</Text>
+                  <Pressable style={styles.deleteBtn} onPress={openDeleteConfirmation}>
+                    <Ionicons name="trash-outline" size={16} color={colors.danger} />
+                    <Text style={styles.deleteText}>Delete Account Permanently</Text>
+                  </Pressable>
+                </View>
               </View>
             </>
           )
         )}
       </ScrollView>
+
+      {/* Safe 2-Step Account Deletion Confirmation Modal */}
+      <Modal
+        visible={showDeleteModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!deleting) setShowDeleteModal(false);
+        }}
+      >
+        <KeyboardAvoidingView
+          style={styles.modalBackdrop}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        >
+          <View style={styles.modalCard}>
+            <View style={styles.modalIconWrap}>
+              <Ionicons name="warning" size={28} color={colors.danger} />
+            </View>
+            <Text style={styles.modalTitle}>Delete Account Forever?</Text>
+            <Text style={styles.modalDesc}>
+              This permanently erases your account ({displayName}), MMR rating, XP, high
+              scores, and Daily Challenge archive. This action cannot be undone.
+            </Text>
+
+            <Text style={styles.modalPrompt}>
+              Type <Text style={{ color: colors.danger, fontWeight: "900" }}>DELETE</Text>{" "}
+              below to confirm:
+            </Text>
+            <TextInput
+              style={styles.modalInput}
+              value={deleteConfirmText}
+              onChangeText={setDeleteConfirmText}
+              placeholder="DELETE"
+              placeholderTextColor={colors.textDim}
+              autoCapitalize="characters"
+              autoCorrect={false}
+            />
+
+            <View style={styles.modalBtnRow}>
+              <Pressable
+                style={styles.modalCancelBtn}
+                disabled={deleting}
+                onPress={() => setShowDeleteModal(false)}
+              >
+                <Text style={styles.modalCancelText}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                style={[
+                  styles.modalConfirmBtn,
+                  (!canConfirmDelete || deleting) && { opacity: 0.4 },
+                ]}
+                disabled={!canConfirmDelete || deleting}
+                onPress={confirmDeleteAccount}
+              >
+                {deleting ? (
+                  <ActivityIndicator size="small" color={colors.white} />
+                ) : (
+                  <Text style={styles.modalConfirmText}>Delete Forever</Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -283,10 +375,30 @@ const styles = StyleSheet.create({
     fontWeight: "900",
     color: colors.bgDark,
   },
+  nameRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
   username: {
     fontSize: 22,
     fontWeight: "900",
     color: colors.text,
+  },
+  adminPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    backgroundColor: colors.primary,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: radii.full,
+  },
+  adminPillText: {
+    fontSize: 9,
+    fontWeight: "900",
+    letterSpacing: 0.8,
+    color: colors.bgDark,
   },
   email: {
     fontSize: 12,
@@ -308,6 +420,37 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "800",
     color: colors.secondary,
+  },
+  adminCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    backgroundColor: colors.cardElevated,
+    borderRadius: radii.xl,
+    borderWidth: 1.5,
+    borderColor: colors.borderBright,
+    padding: spacing.md,
+  },
+  adminIconWrap: {
+    width: 44,
+    height: 44,
+    borderRadius: radii.md,
+    backgroundColor: colors.primarySoft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  adminCardText: {
+    flex: 1,
+    gap: 2,
+  },
+  adminCardTitle: {
+    fontSize: 15,
+    fontWeight: "900",
+    color: colors.text,
+  },
+  adminCardSub: {
+    fontSize: 11,
+    color: colors.textMuted,
   },
   guestCard: {
     backgroundColor: colors.card,
@@ -399,7 +542,7 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   actionsCard: {
-    gap: spacing.sm,
+    gap: spacing.lg,
     marginTop: spacing.xs,
   },
   logoutBtn: {
@@ -418,6 +561,18 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     color: colors.text,
   },
+  dangerSection: {
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingTop: spacing.md,
+    gap: spacing.sm,
+  },
+  dangerLabel: {
+    fontSize: 10,
+    fontWeight: "900",
+    letterSpacing: 1.4,
+    color: colors.danger,
+  },
   deleteBtn: {
     flexDirection: "row",
     alignItems: "center",
@@ -433,5 +588,88 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "800",
     color: colors.danger,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.78)",
+    justifyContent: "center",
+    paddingHorizontal: spacing.lg,
+  },
+  modalCard: {
+    backgroundColor: colors.card,
+    borderRadius: radii.xl,
+    borderWidth: 1,
+    borderColor: "rgba(244, 63, 94, 0.4)",
+    padding: spacing.lg,
+    gap: spacing.md,
+  },
+  modalIconWrap: {
+    width: 52,
+    height: 52,
+    borderRadius: radii.full,
+    backgroundColor: colors.dangerSoft,
+    alignItems: "center",
+    justifyContent: "center",
+    alignSelf: "center",
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: "900",
+    color: colors.text,
+    textAlign: "center",
+  },
+  modalDesc: {
+    fontSize: 12,
+    lineHeight: 18,
+    color: colors.textMuted,
+    textAlign: "center",
+  },
+  modalPrompt: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: colors.text,
+  },
+  modalInput: {
+    backgroundColor: colors.bgDark,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 11,
+    color: colors.text,
+    fontSize: 15,
+    fontWeight: "800",
+    letterSpacing: 1.5,
+  },
+  modalBtnRow: {
+    flexDirection: "row",
+    gap: spacing.sm,
+    marginTop: 4,
+  },
+  modalCancelBtn: {
+    flex: 1,
+    backgroundColor: colors.bgDark,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingVertical: 12,
+    alignItems: "center",
+  },
+  modalCancelText: {
+    fontSize: 13,
+    fontWeight: "800",
+    color: colors.textMuted,
+  },
+  modalConfirmBtn: {
+    flex: 1,
+    backgroundColor: colors.danger,
+    borderRadius: radii.md,
+    paddingVertical: 12,
+    alignItems: "center",
+  },
+  modalConfirmText: {
+    fontSize: 13,
+    fontWeight: "900",
+    color: colors.white,
   },
 });

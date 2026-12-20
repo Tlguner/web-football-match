@@ -141,6 +141,32 @@ export interface SingleplayerLeaderboardRow {
   losses: number;
 }
 
+export interface AdminAnalyticsResponse {
+  summary: {
+    totalVisits: number;
+    uniqueVisitors: number;
+    singleplayerGames: number;
+    multiplayerGames: number;
+    totalGuesses: number;
+    correctGuesses: number;
+    correctRatio: number;
+    activeVisitors: number;
+    totalRegistered: number;
+    registrationsLastDay: number;
+    registrationsLastWeek: number;
+    registrationsLastMonth: number;
+  };
+  topPlayers: { name: string; count: number }[];
+  topClubs: { name: string; count: number }[];
+  recentEvents: {
+    event_type: string;
+    username: string;
+    created_at: string;
+    data: Record<string, unknown> | null;
+  }[];
+  dailyVisits: { date: string; count: number }[];
+}
+
 export const gameApi = {
   getSingleplayerQuestion(
     difficulty: Difficulty,
@@ -215,5 +241,9 @@ export const gameApi = {
       "/api/auth/leaderboard?type=singleplayer",
       { authenticated: false }
     );
+  },
+
+  getAdminAnalytics(): Promise<AdminAnalyticsResponse> {
+    return apiRequest<AdminAnalyticsResponse>("/api/analytics/stats");
   },
 };
