@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { PlayerOption, TeamInfo, XPResult } from "../api/gameApi";
 import { colors, radii, spacing } from "../theme/theme";
@@ -135,6 +135,7 @@ export function OptionButton({
   revealMode,
   isSelected,
   isCorrectAnswer,
+  verifying,
   disabled,
   onPress,
 }: {
@@ -144,6 +145,7 @@ export function OptionButton({
   revealMode: boolean;
   isSelected: boolean;
   isCorrectAnswer: boolean;
+  verifying?: boolean;
   disabled?: boolean;
   onPress: () => void;
 }) {
@@ -200,7 +202,9 @@ export function OptionButton({
           </Text>
         ) : null}
       </View>
-      {trailingIcon ? (
+      {verifying && isSelected && !revealMode ? (
+        <ActivityIndicator size="small" color={colors.primary} />
+      ) : trailingIcon ? (
         <Ionicons name={trailingIcon} size={22} color={trailingColor} />
       ) : null}
     </Pressable>

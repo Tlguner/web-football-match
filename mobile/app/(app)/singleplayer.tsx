@@ -94,6 +94,7 @@ export default function SingleplayerScreen() {
 
   const [timerSeconds, setTimerSeconds] = useState(MAX_TIME);
   const [selectedOptionId, setSelectedOptionId] = useState<number | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [revealMode, setRevealMode] = useState(false);
   const [roundFeedback, setRoundFeedback] = useState<RoundFeedback>(null);
   const [lifeBonusEarned, setLifeBonusEarned] = useState(false);
@@ -148,6 +149,7 @@ export default function SingleplayerScreen() {
       sessionIdRef.current = null;
       setStreak(0);
       setLives(3);
+      setSubmitting(false);
       setRevealMode(false);
       setRoundFeedback(null);
       setQuestion(null);
@@ -178,6 +180,7 @@ export default function SingleplayerScreen() {
       const diff = opts?.chosenDiff ?? difficultyRef.current;
       setLoadingQuestion(true);
       setSelectedOptionId(null);
+      setSubmitting(false);
       setRevealMode(false);
       setRoundFeedback(null);
       setRevealedAnswerId(null);
@@ -244,7 +247,7 @@ export default function SingleplayerScreen() {
       verifyingRef.current = true;
       clearTimers();
       setSelectedOptionId(optionId);
-      setRevealMode(true);
+      setSubmitting(true);
 
       try {
         const data = await gameApi.verifyAnswer<SingleplayerVerifyResponse>(
@@ -259,6 +262,8 @@ export default function SingleplayerScreen() {
         setStreak(data.streak);
         setLives(data.lives);
         setAccumulatedXP(data.accumulatedXP || 0);
+        setSubmitting(false);
+        setRevealMode(true);
 
         if (data.isCorrect) {
           const restored = data.streak > 0 && data.streak % 5 === 0 && data.lives > prevLives;
@@ -315,6 +320,8 @@ export default function SingleplayerScreen() {
           return;
         }
         verifyingRef.current = false;
+        setSubmitting(false);
+        setSelectedOptionId(null);
         setRevealMode(false);
         Alert.alert(
           "Verification Error",
@@ -327,7 +334,7 @@ export default function SingleplayerScreen() {
 
   // Countdown effect
   useEffect(() => {
-    if (phase !== "PLAYING" || revealMode || loadingQuestion || !question) {
+    if (phase !== "PLAYING" || revealMode || submitting || loadingQuestion || !question) {
       if (timerRef.current) {
         clearInterval(timerRef.current);
         timerRef.current = null;
@@ -352,7 +359,7 @@ export default function SingleplayerScreen() {
         timerRef.current = null;
       }
     };
-  }, [phase, revealMode, loadingQuestion, question, submitAnswer]);
+  }, [phase, revealMode, submitting, loadingQuestion, question, submitAnswer]);
 
   const handleBackPress = () => {
     if (phase === "PLAYING" && streak > 0) {
@@ -499,7 +506,8 @@ export default function SingleplayerScreen() {
                         revealMode={revealMode}
                         isSelected={selectedOptionId === opt.id}
                         isCorrectAnswer={revealedAnswerId === opt.id}
-                        disabled={loadingQuestion}
+                        verifying={submitting}
+                        disabled={loadingQuestion || submitting}
                         onPress={() => {
                           Haptics.selectionAsync().catch(() => {});
                           submitAnswer(opt.id);

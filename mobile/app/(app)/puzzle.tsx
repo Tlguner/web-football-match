@@ -42,6 +42,7 @@ export default function CareerPuzzleScreen() {
   const [question, setQuestion] = useState<CareerPuzzleQuestionResponse | null>(null);
   const [timerSeconds, setTimerSeconds] = useState(MAX_TIME);
   const [selectedOptionId, setSelectedOptionId] = useState<number | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [revealMode, setRevealMode] = useState(false);
   const [revealedClubName, setRevealedClubName] = useState<string | null>(null);
   const [revealedClubId, setRevealedClubId] = useState<number | null>(null);
@@ -87,6 +88,7 @@ export default function CareerPuzzleScreen() {
 
       setStatus("LOADING");
       setSelectedOptionId(null);
+      setSubmitting(false);
       setRevealMode(false);
       setRevealedClubName(null);
       setRevealedClubId(null);
@@ -136,7 +138,7 @@ export default function CareerPuzzleScreen() {
       verifyingRef.current = true;
       clearTimers();
       setSelectedOptionId(optionId);
-      setRevealMode(true);
+      setSubmitting(true);
 
       try {
         const data = await gameApi.verifyAnswer<CareerPuzzleVerifyResponse>(
@@ -151,6 +153,8 @@ export default function CareerPuzzleScreen() {
         setRoundFeedback(
           data.timedOut ? "TIMEOUT" : data.isCorrect ? "CORRECT" : "INCORRECT"
         );
+        setSubmitting(false);
+        setRevealMode(true);
 
         if (data.isCorrect) {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
@@ -198,6 +202,8 @@ export default function CareerPuzzleScreen() {
           return;
         }
         verifyingRef.current = false;
+        setSubmitting(false);
+        setSelectedOptionId(null);
         setRevealMode(false);
         Alert.alert(
           "Verification Error",
@@ -210,7 +216,7 @@ export default function CareerPuzzleScreen() {
 
   // 30s Timer
   useEffect(() => {
-    if (status !== "PLAYING" || revealMode) {
+    if (status !== "PLAYING" || revealMode || submitting) {
       if (timerRef.current) {
         clearInterval(timerRef.current);
         timerRef.current = null;
@@ -235,7 +241,7 @@ export default function CareerPuzzleScreen() {
         timerRef.current = null;
       }
     };
-  }, [status, revealMode, submitAnswer]);
+  }, [status, revealMode, submitting, submitAnswer]);
 
   const showHelp = () => {
     Alert.alert(
@@ -367,6 +373,8 @@ export default function CareerPuzzleScreen() {
                   revealMode={revealMode}
                   isSelected={selectedOptionId === opt.id}
                   isCorrectAnswer={revealedClubId === opt.id}
+                  verifying={submitting}
+                  disabled={submitting}
                   onPress={() => {
                     Haptics.selectionAsync().catch(() => {});
                     submitAnswer(opt.id);

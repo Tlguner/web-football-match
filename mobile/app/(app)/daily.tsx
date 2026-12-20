@@ -76,6 +76,7 @@ export default function DailyChallengeScreen() {
 
   const [timerSeconds, setTimerSeconds] = useState(MAX_TIME);
   const [starting, setStarting] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [selectedOptionId, setSelectedOptionId] = useState<number | null>(null);
   const [revealMode, setRevealMode] = useState(false);
   const [attemptResult, setAttemptResult] = useState<DailyResultStatus | null>(null);
@@ -132,6 +133,7 @@ export default function DailyChallengeScreen() {
       setStatus("LOADING");
       setXpResult(null);
       setSelectedOptionId(null);
+      setSubmitting(false);
       setRevealMode(false);
       setAttemptResult(null);
       setRevealedAnswerId(null);
@@ -243,7 +245,7 @@ export default function DailyChallengeScreen() {
       verifyingRef.current = true;
       clearPlayTimers();
       setSelectedOptionId(optionId);
-      setRevealMode(true);
+      setSubmitting(true);
 
       try {
         const data = await gameApi.verifyAnswer<DailyVerifyResponse>(
@@ -256,6 +258,8 @@ export default function DailyChallengeScreen() {
         setSecondsSpent(data.secondsSpent);
         setRevealedAnswerId(data.correctAnswer.id);
         setCommonPlayers(data.commonPlayersDetails || []);
+        setSubmitting(false);
+        setRevealMode(true);
         setChallenge((prev) =>
           prev
             ? {
@@ -306,6 +310,8 @@ export default function DailyChallengeScreen() {
           return;
         }
         verifyingRef.current = false;
+        setSubmitting(false);
+        setSelectedOptionId(null);
         setRevealMode(false);
         Alert.alert(
           "Verification Error",
@@ -318,7 +324,7 @@ export default function DailyChallengeScreen() {
 
   // Active 30s countdown
   useEffect(() => {
-    if (status !== "PLAYING" || revealMode) {
+    if (status !== "PLAYING" || revealMode || submitting) {
       if (timerRef.current) {
         clearInterval(timerRef.current);
         timerRef.current = null;
@@ -343,7 +349,7 @@ export default function DailyChallengeScreen() {
         timerRef.current = null;
       }
     };
-  }, [status, revealMode, submitAnswer]);
+  }, [status, revealMode, submitting, submitAnswer]);
 
   const isViewingToday = challenge?.date === serverToday;
 
@@ -565,6 +571,8 @@ export default function DailyChallengeScreen() {
                       revealMode={revealMode}
                       isSelected={selectedOptionId === opt.id}
                       isCorrectAnswer={revealedAnswerId === opt.id}
+                      verifying={submitting}
+                      disabled={submitting}
                       onPress={() => {
                         Haptics.selectionAsync().catch(() => {});
                         submitAnswer(opt.id);
