@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { PlayerOption, TeamInfo, XPResult } from "../api/gameApi";
 import { colors, radii, spacing } from "../theme/theme";
@@ -59,18 +59,37 @@ export function TimerBar({
   maxSeconds: number;
 }) {
   const pct = Math.max(0, Math.min(100, (seconds / maxSeconds) * 100));
+  const isUrgent = seconds <= 5 && seconds > 0;
   const barColor =
     seconds <= 5 ? colors.danger : seconds <= Math.ceil(maxSeconds * 0.4) ? colors.secondary : colors.primary;
+
+  const pulseAnim = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    if (isUrgent) {
+      Animated.sequence([
+        Animated.timing(pulseAnim, { toValue: 1.09, duration: 130, useNativeDriver: true }),
+        Animated.timing(pulseAnim, { toValue: 1, duration: 180, useNativeDriver: true }),
+      ]).start();
+    } else {
+      pulseAnim.setValue(1);
+    }
+  }, [seconds, isUrgent, pulseAnim]);
 
   return (
     <View style={styles.timerWrap}>
       <View style={styles.timerTrack}>
         <View style={[styles.timerFill, { width: `${pct}%`, backgroundColor: barColor }]} />
       </View>
-      <View style={[styles.timerPill, { borderColor: barColor }]}>
+      <Animated.View
+        style={[
+          styles.timerPill,
+          { borderColor: barColor, transform: [{ scale: pulseAnim }] },
+        ]}
+      >
         <Ionicons name="time-outline" size={13} color={barColor} />
         <Text style={[styles.timerText, { color: barColor }]}>{seconds}s</Text>
-      </View>
+      </Animated.View>
     </View>
   );
 }
@@ -84,8 +103,25 @@ export function TeamMatchupCard({
   team2: TeamInfo;
   prompt?: string;
 }) {
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const scaleAnim = useRef(new Animated.Value(0.96)).current;
+
+  useEffect(() => {
+    fadeAnim.setValue(0);
+    scaleAnim.setValue(0.96);
+    Animated.parallel([
+      Animated.timing(fadeAnim, { toValue: 1, duration: 240, useNativeDriver: true }),
+      Animated.spring(scaleAnim, { toValue: 1, friction: 7, tension: 90, useNativeDriver: true }),
+    ]).start();
+  }, [team1.name, team2.name, fadeAnim, scaleAnim]);
+
   return (
-    <View style={styles.matchupCard}>
+    <Animated.View
+      style={[
+        styles.matchupCard,
+        { opacity: fadeAnim, transform: [{ scale: scaleAnim }] },
+      ]}
+    >
       <Text style={styles.matchupPrompt}>{prompt}</Text>
       <View style={styles.matchupRow}>
         <View style={styles.clubCol}>
@@ -122,7 +158,7 @@ export function TeamMatchupCard({
           ) : null}
         </View>
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -212,10 +248,30 @@ export function OptionButton({
 }
 
 export function XPToastBanner({ xpResult }: { xpResult: XPResult | null }) {
+  const scaleAnim = useRef(new Animated.Value(0.88)).current;
+
+  useEffect(() => {
+    if (xpResult && xpResult.xpAwarded > 0) {
+      scaleAnim.setValue(0.88);
+      Animated.spring(scaleAnim, {
+        toValue: 1,
+        friction: 6,
+        tension: 110,
+        useNativeDriver: true,
+      }).start();
+    }
+  }, [xpResult, scaleAnim]);
+
   if (!xpResult || xpResult.xpAwarded <= 0) return null;
 
   return (
-    <View style={[styles.xpBanner, xpResult.leveledUp && styles.xpBannerLevelUp]}>
+    <Animated.View
+      style={[
+        styles.xpBanner,
+        xpResult.leveledUp && styles.xpBannerLevelUp,
+        { transform: [{ scale: scaleAnim }] },
+      ]}
+    >
       <Ionicons
         name={xpResult.leveledUp ? "sparkles" : "star"}
         size={16}
@@ -229,7 +285,7 @@ export function XPToastBanner({ xpResult }: { xpResult: XPResult | null }) {
       ) : (
         <Text style={styles.xpBannerMeta}>Lv.{xpResult.newLevel}</Text>
       )}
-    </View>
+    </Animated.View>
   );
 }
 

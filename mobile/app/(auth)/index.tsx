@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -242,9 +243,10 @@ export default function AuthScreen() {
         >
           {/* Brand Header */}
           <View style={styles.header}>
-            <View style={styles.logoBadge}>
-              <Ionicons name="football" size={30} color={colors.primary} />
-            </View>
+            <Image
+              source={require("../../assets/icon.png")}
+              style={styles.logoImage}
+            />
             <Text style={styles.title}>
               CROSSTEAM <Text style={styles.titleGold}>CLASH</Text>
             </Text>
@@ -604,15 +606,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: spacing.lg,
   },
-  logoBadge: {
-    width: 58,
-    height: 58,
+  logoImage: {
+    width: 68,
+    height: 68,
     borderRadius: radii.lg,
-    backgroundColor: colors.primarySoft,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: colors.borderBright,
-    alignItems: "center",
-    justifyContent: "center",
     marginBottom: spacing.sm,
   },
   title: {

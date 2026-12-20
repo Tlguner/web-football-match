@@ -28,6 +28,7 @@ import {
 import { useAuth } from "../../src/context/AuthContext";
 import { guestGameCache } from "../../src/storage/guestGameCache";
 import { colors, radii, spacing } from "../../src/theme/theme";
+import { sounds } from "../../src/utils/sounds";
 
 type PuzzleStatus = "LOADING" | "PLAYING" | "ERROR";
 type RoundFeedback = "CORRECT" | "INCORRECT" | "TIMEOUT" | null;
@@ -158,6 +159,13 @@ export default function CareerPuzzleScreen() {
 
         if (data.isCorrect) {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+          if (data.xpResult?.leveledUp) {
+            sounds.levelUp();
+          } else if (data.streak > 0 && data.streak % 5 === 0) {
+            sounds.streak();
+          } else {
+            sounds.correct();
+          }
           if (data.xpResult) {
             setXpResult(data.xpResult);
           }
@@ -188,6 +196,8 @@ export default function CareerPuzzleScreen() {
           }, 2800);
         } else {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
+          if (data.timedOut) sounds.timeout();
+          else sounds.wrong();
         }
       } catch (err) {
         if (!isActiveRef.current) return;

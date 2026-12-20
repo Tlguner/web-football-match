@@ -1,6 +1,7 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Alert,
+  Image,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -12,8 +13,14 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
+import {
+  HowToPlayModal,
+  hasSeenHowToPlay,
+  markHowToPlaySeen,
+} from "../../src/components/HowToPlayModal";
 import { useAuth } from "../../src/context/AuthContext";
 import { colors, radii, spacing } from "../../src/theme/theme";
+import { initSoundPreferences, toggleSoundEnabled } from "../../src/utils/sounds";
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/);
@@ -70,6 +77,26 @@ export default function MainMenuScreen() {
   const router = useRouter();
   const { user, isGuest, guestName, logout, refreshProfile } = useAuth();
   const [refreshing, setRefreshing] = useState(false);
+  const [soundOn, setSoundOn] = useState(true);
+  const [showHowTo, setShowHowTo] = useState(false);
+
+  useEffect(() => {
+    initSoundPreferences().then(setSoundOn).catch(() => {});
+    hasSeenHowToPlay().then((seen) => {
+      if (!seen) setShowHowTo(true);
+    });
+  }, []);
+
+  const handleCloseHowTo = () => {
+    setShowHowTo(false);
+    markHowToPlaySeen();
+  };
+
+  const handleToggleSound = async () => {
+    Haptics.selectionAsync().catch(() => {});
+    const next = await toggleSoundEnabled();
+    setSoundOn(next);
+  };
 
   const displayName = user?.username || guestName || "Player";
   const xpProgress = (user?.xp || 0) % 100;
@@ -131,15 +158,37 @@ export default function MainMenuScreen() {
         {/* Top Navbar */}
         <View style={styles.topBar}>
           <View style={styles.brandRow}>
-            <Ionicons name="football" size={22} color={colors.primary} />
+            <Image
+              source={require("../../assets/icon.png")}
+              style={styles.brandIcon}
+            />
             <Text style={styles.brandTitle}>
               CROSSTEAM <Text style={{ color: colors.secondary }}>CLASH</Text>
             </Text>
           </View>
-          <Pressable style={styles.logoutBtn} onPress={logout}>
-            <Ionicons name="log-out-outline" size={16} color={colors.danger} />
-            <Text style={styles.logoutText}>{isGuest ? "Exit" : "Log Out"}</Text>
-          </Pressable>
+          <View style={styles.topActions}>
+            <Pressable
+              style={styles.iconActionBtn}
+              onPress={handleToggleSound}
+              hitSlop={6}
+            >
+              <Ionicons
+                name={soundOn ? "volume-high" : "volume-mute"}
+                size={16}
+                color={soundOn ? colors.primary : colors.textDim}
+              />
+            </Pressable>
+            <Pressable
+              style={styles.iconActionBtn}
+              onPress={() => setShowHowTo(true)}
+              hitSlop={6}
+            >
+              <Ionicons name="help-circle-outline" size={17} color={colors.textMuted} />
+            </Pressable>
+            <Pressable style={styles.logoutBtn} onPress={logout}>
+              <Ionicons name="log-out-outline" size={16} color={colors.danger} />
+            </Pressable>
+          </View>
         </View>
 
         {/* Player Profile Summary Card (tap to open full Profile) */}
@@ -263,6 +312,8 @@ export default function MainMenuScreen() {
           />
         </View>
       </ScrollView>
+
+      <HowToPlayModal visible={showHowTo} onClose={handleCloseHowTo} />
     </SafeAreaView>
   );
 }
@@ -288,6 +339,26 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.sm,
   },
+  brandIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: 7,
+  },
+  topActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  iconActionBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: radii.sm,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   brandTitle: {
     fontSize: 16,
     fontWeight: "900",
@@ -295,11 +366,10 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   logoutBtn: {
-    flexDirection: "row",
+    width: 34,
+    height: 34,
     alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    justifyContent: "center",
     borderRadius: radii.sm,
     backgroundColor: colors.dangerSoft,
     borderWidth: 1,

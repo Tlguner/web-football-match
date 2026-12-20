@@ -32,6 +32,7 @@ import {
 import { useAuth } from "../../src/context/AuthContext";
 import { guestGameCache } from "../../src/storage/guestGameCache";
 import { colors, radii, spacing } from "../../src/theme/theme";
+import { sounds } from "../../src/utils/sounds";
 
 type ScreenPhase = "MODE_SELECT" | "PLAYING" | "GAME_OVER";
 type RoundFeedback = "CORRECT" | "INCORRECT" | "TIMEOUT" | null;
@@ -271,6 +272,13 @@ export default function SingleplayerScreen() {
           setRoundFeedback("CORRECT");
           setRoundXP(data.xpResult);
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+          if (data.xpResult?.leveledUp) {
+            sounds.levelUp();
+          } else if (data.streak > 0 && data.streak % 5 === 0) {
+            sounds.streak();
+          } else {
+            sounds.correct();
+          }
 
           if (data.newHighScore) {
             setIsNewHighScore(true);
@@ -294,6 +302,8 @@ export default function SingleplayerScreen() {
         } else {
           setRoundFeedback(data.timedOut ? "TIMEOUT" : "INCORRECT");
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
+          if (data.timedOut) sounds.timeout();
+          else sounds.wrong();
         }
 
         if (data.gameOver) {
