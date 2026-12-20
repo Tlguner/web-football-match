@@ -1,0 +1,490 @@
+import React, { useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
+import * as Haptics from "expo-haptics";
+import { useAuth } from "../../src/context/AuthContext";
+import { colors, radii, spacing } from "../../src/theme/theme";
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+  }
+  return name.trim().slice(0, 2).toUpperCase() || "?";
+}
+
+interface ModeCardProps {
+  title: string;
+  subtitle: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  accentColor: string;
+  accentBg: string;
+  badge: string;
+  locked?: boolean;
+  onPress: () => void;
+}
+
+function ModeCard({
+  title,
+  subtitle,
+  icon,
+  accentColor,
+  accentBg,
+  badge,
+  locked,
+  onPress,
+}: ModeCardProps) {
+  return (
+    <Pressable
+      style={({ pressed }) => [styles.modeCard, pressed && styles.modeCardPressed]}
+      onPress={onPress}
+    >
+      <View style={[styles.modeIconWrap, { backgroundColor: accentBg }]}>
+        <Ionicons name={locked ? "lock-closed" : icon} size={22} color={accentColor} />
+      </View>
+      <View style={styles.modeTextWrap}>
+        <View style={styles.modeTitleRow}>
+          <Text style={styles.modeTitle}>{title}</Text>
+          <View style={[styles.badge, { backgroundColor: accentBg }]}>
+            <Text style={[styles.badgeText, { color: accentColor }]}>{badge}</Text>
+          </View>
+        </View>
+        <Text style={styles.modeSubtitle}>{subtitle}</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={colors.textDim} />
+    </Pressable>
+  );
+}
+
+export default function MainMenuScreen() {
+  const { user, isGuest, guestName, logout, refreshProfile, deleteAccount } = useAuth();
+  const [refreshing, setRefreshing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  const displayName = user?.username || guestName || "Player";
+  const xpProgress = (user?.xp || 0) % 100;
+
+  const onRefresh = async () => {
+    if (!user) return;
+    setRefreshing(true);
+    try {
+      await refreshProfile();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const handleModeTap = (modeName: string, requiresAccount = false) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    if (requiresAccount && isGuest) {
+      Alert.alert(
+        "Account Required",
+        `${modeName} requires a free account so your MMR and online matches stay protected. Sign out of guest mode to register or log in?`,
+        [
+          { text: "Cancel", style: "cancel" },
+          { text: "Go to Login", onPress: () => logout() },
+        ]
+      );
+      return;
+    }
+    Alert.alert(modeName, "Screen will be wired in the next milestone PR.");
+  };
+
+  const handleDeleteAccount = () => {
+    Alert.alert(
+      "Delete Account",
+      "This permanently deletes your CrossTeam Clash profile, MMR, XP, and history. This action cannot be undone.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete Permanently",
+          style: "destructive",
+          onPress: async () => {
+            setDeleting(true);
+            try {
+              await deleteAccount();
+            } catch (err) {
+              Alert.alert("Error", err instanceof Error ? err.message : "Could not delete account.");
+            } finally {
+              setDeleting(false);
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  return (
+    <SafeAreaView style={styles.safeArea}>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          user ? (
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor={colors.primary}
+            />
+          ) : undefined
+        }
+      >
+        {/* Top Navbar */}
+        <View style={styles.topBar}>
+          <View style={styles.brandRow}>
+            <Ionicons name="football" size={22} color={colors.primary} />
+            <Text style={styles.brandTitle}>
+              CROSSTEAM <Text style={{ color: colors.secondary }}>CLASH</Text>
+            </Text>
+          </View>
+          <Pressable style={styles.logoutBtn} onPress={logout}>
+            <Ionicons name="log-out-outline" size={16} color={colors.danger} />
+            <Text style={styles.logoutText}>{isGuest ? "Exit" : "Log Out"}</Text>
+          </Pressable>
+        </View>
+
+        {/* Player Profile Summary Card */}
+        <View style={styles.profileCard}>
+          <View style={styles.profileTop}>
+            <View style={styles.avatar}>
+              <Text style={styles.avatarText}>{getInitials(displayName)}</Text>
+            </View>
+            <View style={styles.profileInfo}>
+              <Text style={styles.profileName}>{displayName}</Text>
+              <Text style={styles.profileMeta}>
+                {isGuest
+                  ? "Guest Session (Solo Modes Unlocked)"
+                  : `${user?.league || "Bronze V"} · Level ${user?.level || 1}`}
+              </Text>
+            </View>
+          </View>
+
+          {!isGuest && user && (
+            <>
+              <View style={styles.statsGrid}>
+                <View style={styles.statBox}>
+                  <Text style={styles.statLabel}>MMR</Text>
+                  <Text style={[styles.statValue, { color: colors.secondary }]}>{user.mmr}</Text>
+                </View>
+                <View style={styles.statBox}>
+                  <Text style={styles.statLabel}>W / L</Text>
+                  <Text style={styles.statValue}>
+                    {user.wins} / {user.losses}
+                  </Text>
+                </View>
+                <View style={styles.statBox}>
+                  <Text style={styles.statLabel}>SP BEST</Text>
+                  <Text style={[styles.statValue, { color: colors.primary }]}>
+                    {user.singleplayer_highscore || 0}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.xpRow}>
+                <Text style={styles.xpLabel}>XP PROGRESS</Text>
+                <Text style={styles.xpValue}>{xpProgress} / 100 XP</Text>
+              </View>
+              <View style={styles.xpTrack}>
+                <View style={[styles.xpFill, { width: `${xpProgress}%` }]} />
+              </View>
+            </>
+          )}
+        </View>
+
+        {/* Solo & Daily Modes */}
+        <Text style={styles.sectionHeader}>SOLO & CHALLENGES</Text>
+        <View style={styles.modeList}>
+          <ModeCard
+            title="Singleplayer"
+            subtitle="Easy, Normal & Hard 3-life connection streak"
+            icon="flash"
+            accentColor={colors.primary}
+            accentBg={colors.primarySoft}
+            badge="PR 2"
+            onPress={() => handleModeTap("Singleplayer")}
+          />
+          <ModeCard
+            title="Daily Challenge"
+            subtitle="Same global matchup + synced archive calendar"
+            icon="calendar"
+            accentColor={colors.secondary}
+            accentBg={colors.secondarySoft}
+            badge="PR 2"
+            onPress={() => handleModeTap("Daily Challenge")}
+          />
+          <ModeCard
+            title="Career Puzzle"
+            subtitle="Guess the missing club from a transfer timeline"
+            icon="git-branch"
+            accentColor={colors.purple}
+            accentBg={colors.purpleSoft}
+            badge="PR 2"
+            onPress={() => handleModeTap("Career Puzzle")}
+          />
+        </View>
+
+        {/* Online Multiplayer */}
+        <Text style={styles.sectionHeader}>ONLINE MULTIPLAYER ARENA</Text>
+        <View style={styles.modeList}>
+          <ModeCard
+            title="1v1 Quick & Ranked Match"
+            subtitle={
+              isGuest
+                ? "Sign in with a free account to compete live"
+                : "Live Socket.IO arena & MMR league climb"
+            }
+            icon="trophy"
+            accentColor={colors.info}
+            accentBg={colors.infoSoft}
+            badge={isGuest ? "LOGIN" : "PR 3"}
+            locked={isGuest}
+            onPress={() => handleModeTap("Online 1v1 Multiplayer", true)}
+          />
+        </View>
+
+        {/* Account Management (Apple Guideline 5.1.1(v) in-app account deletion) */}
+        {!isGuest && user && (
+          <View style={styles.dangerZone}>
+            <Pressable
+              style={styles.deleteBtn}
+              onPress={handleDeleteAccount}
+              disabled={deleting}
+            >
+              {deleting ? (
+                <ActivityIndicator size="small" color={colors.danger} />
+              ) : (
+                <>
+                  <Ionicons name="trash-outline" size={15} color={colors.danger} />
+                  <Text style={styles.deleteBtnText}>Delete Account</Text>
+                </>
+              )}
+            </Pressable>
+          </View>
+        )}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: colors.bgDark,
+  },
+  scrollContent: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.xxl,
+    gap: spacing.lg,
+  },
+  topBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  brandRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  brandTitle: {
+    fontSize: 16,
+    fontWeight: "900",
+    letterSpacing: 1,
+    color: colors.text,
+  },
+  logoutBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: radii.sm,
+    backgroundColor: colors.dangerSoft,
+    borderWidth: 1,
+    borderColor: "rgba(244, 63, 94, 0.25)",
+  },
+  logoutText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: colors.danger,
+  },
+  profileCard: {
+    backgroundColor: colors.card,
+    borderRadius: radii.xl,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.lg,
+    gap: spacing.md,
+  },
+  profileTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+  },
+  avatar: {
+    width: 46,
+    height: 46,
+    borderRadius: radii.md,
+    backgroundColor: colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  avatarText: {
+    fontSize: 16,
+    fontWeight: "900",
+    color: colors.bgDark,
+  },
+  profileInfo: {
+    flex: 1,
+  },
+  profileName: {
+    fontSize: 17,
+    fontWeight: "900",
+    color: colors.text,
+  },
+  profileMeta: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: colors.textMuted,
+    marginTop: 2,
+  },
+  statsGrid: {
+    flexDirection: "row",
+    gap: spacing.sm,
+  },
+  statBox: {
+    flex: 1,
+    backgroundColor: colors.bgDark,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingVertical: 10,
+    alignItems: "center",
+  },
+  statLabel: {
+    fontSize: 9,
+    fontWeight: "800",
+    letterSpacing: 1,
+    color: colors.textDim,
+  },
+  statValue: {
+    fontSize: 15,
+    fontWeight: "900",
+    color: colors.text,
+    marginTop: 2,
+  },
+  xpRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+  },
+  xpLabel: {
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 1,
+    color: colors.textMuted,
+  },
+  xpValue: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: colors.primary,
+  },
+  xpTrack: {
+    height: 8,
+    borderRadius: radii.full,
+    backgroundColor: colors.bgDark,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  xpFill: {
+    height: "100%",
+    backgroundColor: colors.primary,
+    borderRadius: radii.full,
+  },
+  sectionHeader: {
+    fontSize: 11,
+    fontWeight: "900",
+    letterSpacing: 1.5,
+    color: colors.textMuted,
+    marginBottom: -spacing.sm,
+  },
+  modeList: {
+    gap: spacing.sm,
+  },
+  modeCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    backgroundColor: colors.card,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.md,
+  },
+  modeCardPressed: {
+    opacity: 0.85,
+    transform: [{ scale: 0.99 }],
+  },
+  modeIconWrap: {
+    width: 44,
+    height: 44,
+    borderRadius: radii.md,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modeTextWrap: {
+    flex: 1,
+    gap: 2,
+  },
+  modeTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  modeTitle: {
+    fontSize: 15,
+    fontWeight: "800",
+    color: colors.text,
+  },
+  modeSubtitle: {
+    fontSize: 12,
+    color: colors.textMuted,
+  },
+  badge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: radii.full,
+  },
+  badgeText: {
+    fontSize: 9,
+    fontWeight: "900",
+    letterSpacing: 0.6,
+  },
+  dangerZone: {
+    marginTop: spacing.sm,
+    alignItems: "center",
+  },
+  deleteBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+  },
+  deleteBtnText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: colors.danger,
+  },
+});
