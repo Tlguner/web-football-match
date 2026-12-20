@@ -10,6 +10,7 @@ import {
   saveAuthToken,
   saveGuestName,
 } from "../storage/tokenStorage";
+import { guestGameCache } from "../storage/guestGameCache";
 
 interface AuthContextValue {
   user: UserProfile | null;
@@ -21,6 +22,7 @@ interface AuthContextValue {
   loginAsGuest: (nickname: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
+  updateUserLocal: (patch: Partial<UserProfile>) => void;
   deleteAccount: () => Promise<void>;
 }
 
@@ -106,6 +108,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     await clearAuthToken();
     await clearGuestName();
+    guestGameCache.clear();
     setUser(null);
     setIsGuest(false);
     setGuestName(null);
@@ -117,10 +120,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(profile);
   }, [user]);
 
+  const updateUserLocal = useCallback((patch: Partial<UserProfile>) => {
+    setUser((prev) => (prev ? { ...prev, ...patch } : prev));
+  }, []);
+
   const deleteAccount = useCallback(async () => {
     await authApi.deleteAccount();
     await clearAuthToken();
     await clearGuestName();
+    guestGameCache.clear();
     setUser(null);
     setIsGuest(false);
     setGuestName(null);
@@ -138,6 +146,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loginAsGuest,
         logout,
         refreshProfile,
+        updateUserLocal,
         deleteAccount,
       }}
     >
