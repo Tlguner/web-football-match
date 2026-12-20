@@ -34,6 +34,7 @@ import {
 import { useAuth } from "../../src/context/AuthContext";
 import { guestGameCache } from "../../src/storage/guestGameCache";
 import { colors, radii, spacing } from "../../src/theme/theme";
+import { sounds } from "../../src/utils/sounds";
 
 type TabMode = "CHALLENGE" | "ARCHIVE";
 type GameStatus = "LOADING" | "READY" | "PLAYING" | "COMPLETED" | "ERROR";
@@ -286,6 +287,8 @@ export default function DailyChallengeScreen() {
 
         if (data.result === "CORRECT") {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+          if (data.xpResult?.leveledUp) sounds.levelUp();
+          else sounds.correct();
           if (data.xpResult) {
             setXpResult(data.xpResult);
             updateUserLocal({
@@ -295,6 +298,8 @@ export default function DailyChallengeScreen() {
           }
         } else {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
+          if (data.result === "TIMEOUT") sounds.timeout();
+          else sounds.wrong();
         }
 
         revealTimeoutRef.current = setTimeout(() => {

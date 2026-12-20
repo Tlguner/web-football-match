@@ -33,6 +33,7 @@ import {
 import { GameTopBar, TeamMatchupCard, TimerBar } from "../../src/components/GameUI";
 import { useAuth } from "../../src/context/AuthContext";
 import { colors, radii, spacing } from "../../src/theme/theme";
+import { sounds } from "../../src/utils/sounds";
 
 type ScreenMode = "HUB" | "SEARCHING" | "CUSTOM_WAITING" | "ARENA";
 type SearchKind = "quick" | "ranked";
@@ -222,6 +223,7 @@ export default function MultiplayerScreen() {
       sock.on("matchFound", (payload: MatchFoundPayload) => {
         stopSearchClock();
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+        sounds.streak();
         resetArenaState();
         setMatchConfig(payload);
         setArenaSubPhase("TEAM_SELECT");
@@ -275,6 +277,7 @@ export default function MultiplayerScreen() {
 
       sock.on("incorrectGuess", (guess: string) => {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
+        sounds.wrong();
         setWrongGuessMsg(`"${guess}" didn't play for both clubs — try again!`);
         setGuessQuery("");
       });
@@ -294,9 +297,17 @@ export default function MultiplayerScreen() {
               ? Haptics.NotificationFeedbackType.Success
               : Haptics.NotificationFeedbackType.Error
           ).catch(() => {});
+          if (iWon) sounds.levelUp();
+          else sounds.wrong();
           refreshProfileRef.current().catch(() => {});
         } else {
           setArenaSubPhase("ROUND_OVER");
+          if (payload.reason === "win") {
+            if (payload.winner === myNameRef.current) sounds.correct();
+            else sounds.wrong();
+          } else if (payload.reason === "timeout") {
+            sounds.timeout();
+          }
           if (intermissionRef.current) clearTimeout(intermissionRef.current);
           intermissionRef.current = setTimeout(() => {
             setArenaSubPhase((curr) => (curr === "ROUND_OVER" ? "TEAM_SELECT" : curr));
