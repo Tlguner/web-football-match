@@ -3,7 +3,6 @@ import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, View, type Vi
 import { Ionicons } from "@expo/vector-icons";
 import type { PlayerOption, TeamInfo, XPResult } from "../api/gameApi";
 import { colors, radii, spacing } from "../theme/theme";
-import { getClubPalette } from "../utils/clubColors";
 
 function getClubMonogram(name: string): string {
   const words = name
@@ -104,8 +103,6 @@ export function TeamMatchupCard({
   team2: TeamInfo;
   prompt?: string;
 }) {
-  const p1 = getClubPalette(team1.name);
-  const p2 = getClubPalette(team2.name);
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const scaleAnim = useRef(new Animated.Value(0.96)).current;
 
@@ -128,15 +125,8 @@ export function TeamMatchupCard({
       <Text style={styles.matchupPrompt}>{prompt}</Text>
       <View style={styles.matchupRow}>
         <View style={styles.clubCol}>
-          <View
-            style={[
-              styles.clubCrest,
-              { backgroundColor: p1.bg, borderColor: p1.border },
-            ]}
-          >
-            <Text style={[styles.clubMonogram, { color: p1.text }]}>
-              {getClubMonogram(team1.name)}
-            </Text>
+          <View style={styles.clubCrest}>
+            <Text style={styles.clubMonogram}>{getClubMonogram(team1.name)}</Text>
           </View>
           <Text style={styles.clubName} numberOfLines={2}>
             {team1.name}
@@ -153,13 +143,8 @@ export function TeamMatchupCard({
         </View>
 
         <View style={styles.clubCol}>
-          <View
-            style={[
-              styles.clubCrest,
-              { backgroundColor: p2.bg, borderColor: p2.border },
-            ]}
-          >
-            <Text style={[styles.clubMonogram, { color: p2.text }]}>
+          <View style={[styles.clubCrest, styles.clubCrestAlt]}>
+            <Text style={[styles.clubMonogram, { color: colors.secondary }]}>
               {getClubMonogram(team2.name)}
             </Text>
           </View>
