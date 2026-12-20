@@ -86,17 +86,25 @@ export default function MainMenuScreen() {
     }
   };
 
-  const openRoute = (route: "/(app)/singleplayer" | "/(app)/daily" | "/(app)/puzzle") => {
+  const openRoute = (
+    route:
+      | "/(app)/singleplayer"
+      | "/(app)/daily"
+      | "/(app)/puzzle"
+      | "/(app)/multiplayer"
+      | "/(app)/leaderboard"
+      | "/(app)/profile"
+  ) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     router.push(route);
   };
 
-  const handleModeTap = (modeName: string, requiresAccount = false) => {
+  const handleMultiplayerTap = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    if (requiresAccount && isGuest) {
+    if (isGuest) {
       Alert.alert(
         "Account Required",
-        `${modeName} requires a free account so your MMR and online matches stay protected. Sign out of guest mode to register or log in?`,
+        "Online 1v1 Multiplayer requires a free account so your MMR and online matches stay protected. Sign out of guest mode to register or log in?",
         [
           { text: "Cancel", style: "cancel" },
           { text: "Go to Login", onPress: () => logout() },
@@ -104,7 +112,7 @@ export default function MainMenuScreen() {
       );
       return;
     }
-    Alert.alert(modeName, "Screen will be wired in the next milestone PR.");
+    router.push("/(app)/multiplayer");
   };
 
   const handleDeleteAccount = () => {
@@ -160,8 +168,11 @@ export default function MainMenuScreen() {
           </Pressable>
         </View>
 
-        {/* Player Profile Summary Card */}
-        <View style={styles.profileCard}>
+        {/* Player Profile Summary Card (tap to open full Profile) */}
+        <Pressable
+          style={({ pressed }) => [styles.profileCard, pressed && styles.modeCardPressed]}
+          onPress={() => openRoute("/(app)/profile")}
+        >
           <View style={styles.profileTop}>
             <View style={styles.avatar}>
               <Text style={styles.avatarText}>{getInitials(displayName)}</Text>
@@ -170,10 +181,11 @@ export default function MainMenuScreen() {
               <Text style={styles.profileName}>{displayName}</Text>
               <Text style={styles.profileMeta}>
                 {isGuest
-                  ? "Guest Session (Solo Modes Unlocked)"
+                  ? "Guest Session (Tap for Profile)"
                   : `${user?.league || "Bronze V"} · Level ${user?.level || 1}`}
               </Text>
             </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textDim} />
           </View>
 
           {!isGuest && user && (
@@ -206,7 +218,7 @@ export default function MainMenuScreen() {
               </View>
             </>
           )}
-        </View>
+        </Pressable>
 
         {/* Solo & Daily Modes */}
         <Text style={styles.sectionHeader}>SOLO & CHALLENGES</Text>
@@ -240,22 +252,40 @@ export default function MainMenuScreen() {
           />
         </View>
 
-        {/* Online Multiplayer */}
-        <Text style={styles.sectionHeader}>ONLINE MULTIPLAYER ARENA</Text>
+        {/* Online Multiplayer & Rankings */}
+        <Text style={styles.sectionHeader}>ONLINE ARENA & RANKINGS</Text>
         <View style={styles.modeList}>
           <ModeCard
-            title="1v1 Quick & Ranked Match"
+            title="1v1 Quick, Ranked & Custom"
             subtitle={
               isGuest
                 ? "Sign in with a free account to compete live"
-                : "Live Socket.IO arena & MMR league climb"
+                : "Live Socket.IO arena, private rooms & MMR climb"
             }
             icon="trophy"
             accentColor={colors.info}
             accentBg={colors.infoSoft}
-            badge={isGuest ? "LOGIN" : "PR 3"}
+            badge={isGuest ? "LOGIN" : "LIVE"}
             locked={isGuest}
-            onPress={() => handleModeTap("Online 1v1 Multiplayer", true)}
+            onPress={handleMultiplayerTap}
+          />
+          <ModeCard
+            title="Global Leaderboard"
+            subtitle="Top 10 Ranked MMR & Singleplayer streaks"
+            icon="podium"
+            accentColor={colors.secondary}
+            accentBg={colors.secondarySoft}
+            badge="TOP 10"
+            onPress={() => openRoute("/(app)/leaderboard")}
+          />
+          <ModeCard
+            title="Player Profile"
+            subtitle="Division progress, career stats & account settings"
+            icon="person-circle"
+            accentColor={colors.primary}
+            accentBg={colors.primarySoft}
+            badge="STATS"
+            onPress={() => openRoute("/(app)/profile")}
           />
         </View>
 

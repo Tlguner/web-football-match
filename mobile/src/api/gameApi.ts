@@ -126,6 +126,21 @@ export interface CareerPuzzleVerifyResponse {
   xpResult: XPResult | null;
 }
 
+export interface RankedLeaderboardRow {
+  username: string;
+  mmr: number;
+  league: string;
+  wins: number;
+  losses: number;
+}
+
+export interface SingleplayerLeaderboardRow {
+  username: string;
+  singleplayer_highscore: number;
+  wins: number;
+  losses: number;
+}
+
 export const gameApi = {
   getSingleplayerQuestion(
     difficulty: Difficulty,
@@ -186,5 +201,19 @@ export const gameApi = {
       method: "POST",
       body: { questionId, selectedOptionId },
     });
+  },
+
+  getRankedLeaderboard(): Promise<RankedLeaderboardRow[]> {
+    return apiRequest<RankedLeaderboardRow[]>(
+      "/api/auth/leaderboard?type=ranked",
+      { authenticated: false }
+    );
+  },
+
+  getSingleplayerLeaderboard(): Promise<SingleplayerLeaderboardRow[]> {
+    return apiRequest<SingleplayerLeaderboardRow[]>(
+      "/api/auth/leaderboard?type=singleplayer",
+      { authenticated: false }
+    );
   },
 };
