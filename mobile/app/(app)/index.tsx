@@ -10,6 +10,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useAuth } from "../../src/context/AuthContext";
@@ -67,6 +68,7 @@ function ModeCard({
 }
 
 export default function MainMenuScreen() {
+  const router = useRouter();
   const { user, isGuest, guestName, logout, refreshProfile, deleteAccount } = useAuth();
   const [refreshing, setRefreshing] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -82,6 +84,11 @@ export default function MainMenuScreen() {
     } finally {
       setRefreshing(false);
     }
+  };
+
+  const openRoute = (route: "/(app)/singleplayer" | "/(app)/daily" | "/(app)/puzzle") => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    router.push(route);
   };
 
   const handleModeTap = (modeName: string, requiresAccount = false) => {
@@ -210,8 +217,8 @@ export default function MainMenuScreen() {
             icon="flash"
             accentColor={colors.primary}
             accentBg={colors.primarySoft}
-            badge="PR 2"
-            onPress={() => handleModeTap("Singleplayer")}
+            badge="PLAY"
+            onPress={() => openRoute("/(app)/singleplayer")}
           />
           <ModeCard
             title="Daily Challenge"
@@ -219,8 +226,8 @@ export default function MainMenuScreen() {
             icon="calendar"
             accentColor={colors.secondary}
             accentBg={colors.secondarySoft}
-            badge="PR 2"
-            onPress={() => handleModeTap("Daily Challenge")}
+            badge="LIVE"
+            onPress={() => openRoute("/(app)/daily")}
           />
           <ModeCard
             title="Career Puzzle"
@@ -228,8 +235,8 @@ export default function MainMenuScreen() {
             icon="git-branch"
             accentColor={colors.purple}
             accentBg={colors.purpleSoft}
-            badge="PR 2"
-            onPress={() => handleModeTap("Career Puzzle")}
+            badge="PLAY"
+            onPress={() => openRoute("/(app)/puzzle")}
           />
         </View>
 
