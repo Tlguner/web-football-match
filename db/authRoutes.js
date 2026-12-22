@@ -110,35 +110,28 @@ function escapeHtml(str) {
   });
 }
 
-async function sendOtpEmail(email, username, otpCode, type) {
-  const host = process.env.SMTP_HOST;
-  const port = process.env.SMTP_PORT || 587;
-  const user = process.env.SMTP_USER;
-  const pass = process.env.SMTP_PASS;
-
-  if (!host || !user || !pass) {
-    console.log(`[SMTP] SMTP not configured. Registration/Reset OTP logged to console/file.`);
-    return false;
+function parseSenderAddress(raw) {
+  const fallback = "CrossTeam Clash <noreply@crossteamclash.com>";
+  const val = (raw || "").trim() || fallback;
+  const match = val.match(/^(.+?)\s*<([^>]+)>$/);
+  if (match) {
+    return {
+      formatted: `${match[1].trim()} <${match[2].trim()}>`,
+      name: match[1].trim(),
+      email: match[2].trim(),
+    };
   }
+  return { formatted: `CrossTeam Clash <${val}>`, name: "CrossTeam Clash", email: val };
+}
 
-  try {
-    const transporter = nodemailer.createTransport({
-      host: host,
-      port: parseInt(port, 10),
-      secure: parseInt(port, 10) === 465,
-      auth: {
-        user: user,
-        pass: pass,
-      },
-    });
+async function sendOtpEmail(email, username, otpCode, type) {
+  const subject = type === "registration"
+    ? "Activate Your CrossTeam Clash Account"
+    : "Reset Your CrossTeam Clash Password";
 
-    const subject = type === "registration" 
-      ? "Activate Your CrossTeam Clash Account" 
-      : "Reset Your CrossTeam Clash Password";
+  const safeUsername = escapeHtml(username);
 
-    const safeUsername = escapeHtml(username);
-
-    const htmlContent = `
+  const htmlContent = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e1e8ed; border-radius: 12px; background-color: #fafbfc;">
         <div style="text-align: center; border-bottom: 2px solid #10b981; padding-bottom: 15px;">
           <h2 style="color: #10b981; margin: 0; text-transform: uppercase;">CrossTeam Clash</h2>
@@ -157,6 +150,90 @@ async function sendOtpEmail(email, username, otpCode, type) {
         </div>
       </div>
     `;
+
+  const sender = parseSenderAddress(process.env.EMAIL_FROM || process.env.SMTP_USER);
+
+  // 1. Primary: Resend HTTPS API (Port 443 — works reliably on Render Free Tier & custom domains)
+  const resendApiKey = (process.env.RESEND_API_KEY || "").trim();
+  if (resendApiKey) {
+    try {
+      const res = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${resendApiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from: sender.formatted,
+          to: [email],
+          subject,
+          html: htmlContent,
+        }),
+      });
+      if (!res.ok) {
+        const errText = await res.text().catch(() => "");
+        console.error(`[Email/Resend] Failed (${res.status}) sending OTP to ${email}: ${errText}`);
+        return false;
+      }
+      console.log(`[Email/Resend] Successfully sent OTP email to ${email}`);
+      return true;
+    } catch (err) {
+      console.error(`[Email/Resend] Network error sending OTP to ${email}:`, err.message);
+      return false;
+    }
+  }
+
+  // 2. Secondary: Brevo HTTPS API (Port 443 — 300 free emails/day)
+  const brevoApiKey = (process.env.BREVO_API_KEY || "").trim();
+  if (brevoApiKey) {
+    try {
+      const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+        method: "POST",
+        headers: {
+          "api-key": brevoApiKey,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          sender: { name: sender.name, email: sender.email },
+          to: [{ email }],
+          subject,
+          htmlContent,
+        }),
+      });
+      if (!res.ok) {
+        const errText = await res.text().catch(() => "");
+        console.error(`[Email/Brevo] Failed (${res.status}) sending OTP to ${email}: ${errText}`);
+        return false;
+      }
+      console.log(`[Email/Brevo] Successfully sent OTP email to ${email}`);
+      return true;
+    } catch (err) {
+      console.error(`[Email/Brevo] Network error sending OTP to ${email}:`, err.message);
+      return false;
+    }
+  }
+
+  // 3. Fallback: Direct SMTP (local development only — Render Free Tier blocks outbound SMTP)
+  const host = process.env.SMTP_HOST;
+  const port = process.env.SMTP_PORT || 587;
+  const user = process.env.SMTP_USER;
+  const pass = process.env.SMTP_PASS;
+
+  if (!host || !user || !pass) {
+    console.log(`[Email] No email provider configured (RESEND_API_KEY / BREVO_API_KEY / SMTP). OTP logged locally.`);
+    return false;
+  }
+
+  try {
+    const transporter = nodemailer.createTransport({
+      host: host,
+      port: parseInt(port, 10),
+      secure: parseInt(port, 10) === 465,
+      auth: {
+        user: user,
+        pass: pass,
+      },
+    });
 
     await transporter.sendMail({
       from: `"CrossTeam Clash" <${user}>`,

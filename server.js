@@ -2092,6 +2092,78 @@ async function executeBotGuess(room, guess) {
   }
 }
 
+// Standalone public legal pages required by Apple App Store & Google Play Console
+const SUPPORT_EMAIL = String(process.env.SUPPORT_EMAIL || "support@crossteamclash.com")
+  .replace(/[<>&"']/g, "");
+
+function renderLegalPage(title, bodyHtml) {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${title} — CrossTeam Clash</title>
+  <style>
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0a0f0d; color: #e2e8f0; line-height: 1.65; }
+    .wrap { max-width: 760px; margin: 0 auto; padding: 36px 20px 64px; }
+    h1 { color: #10b981; font-size: 28px; margin-bottom: 4px; }
+    h2 { color: #fbbf24; font-size: 18px; margin-top: 28px; }
+    a { color: #38bdf8; }
+    .meta { color: #94a3b8; font-size: 13px; margin-bottom: 24px; }
+    .card { background: #121e17; border: 1px solid #1e3527; border-radius: 16px; padding: 24px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>${title}</h1>
+      <p class="meta">CrossTeam Clash · Last updated: December 2026</p>
+      ${bodyHtml}
+      <p style="margin-top:32px;font-size:13px;color:#94a3b8;"><a href="/">← Return to CrossTeam Clash</a></p>
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
+app.get("/privacy", (req, res) => {
+  res.type("html").send(
+    renderLegalPage(
+      "Privacy Policy",
+      `<p>CrossTeam Clash respects your privacy. This policy explains what data we collect and how we use it across our web and mobile (iOS &amp; Android) apps.</p>
+      <h2>1. Data We Collect</h2>
+      <ul>
+        <li><strong>Account Data:</strong> Username, optional email address (for OTP verification and password recovery), encrypted password hash (bcrypt), or third-party authentication identifiers (Google / Sign in with Apple).</li>
+        <li><strong>Gameplay Data:</strong> Match results, MMR rating, league rank, XP/level, high scores, and Daily Challenge completion dates.</li>
+        <li><strong>Advertising &amp; Consent (Mobile):</strong> On mobile builds, Google AdMob may process device identifiers subject to your iOS App Tracking Transparency (ATT) and GDPR/UMP consent choices.</li>
+      </ul>
+      <h2>2. How We Use Data</h2>
+      <p>We use your data strictly to authenticate your account, operate real-time 1v1 matchmaking and leaderboards, sync Daily Challenge progress across devices, and keep the service free via non-intrusive ads.</p>
+      <h2>3. Account Deletion</h2>
+      <p>You can permanently delete your account and all associated data at any time directly inside the app via <strong>Profile → Delete Account Permanently</strong>, or by emailing <a href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a>.</p>
+      <h2>4. Contact</h2>
+      <p>For privacy inquiries or data deletion requests, contact <a href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a>.</p>`
+    )
+  );
+});
+
+app.get("/terms", (req, res) => {
+  res.type("html").send(
+    renderLegalPage(
+      "Terms of Service",
+      `<p>By accessing or playing CrossTeam Clash on web or mobile, you agree to these Terms of Service.</p>
+      <h2>1. Fair Play</h2>
+      <p>Automated bots, exploiting bugs, or attempting to tamper with scores, XP, or matchmaking is prohibited and may result in account suspension or removal from leaderboards.</p>
+      <h2>2. Accounts &amp; Content</h2>
+      <p>Please choose respectful usernames. Football club and player career data is provided for trivia and entertainment purposes only; CrossTeam Clash is an independent trivia game not affiliated with any league, club, or player.</p>
+      <h2>3. Service Availability</h2>
+      <p>CrossTeam Clash is provided "as is" without warranties of uninterrupted uptime. We may update game rules, features, or rankings to maintain fair competition.</p>
+      <h2>4. Contact</h2>
+      <p>Questions about these terms? Reach us at <a href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a>.</p>`
+    )
+  );
+});
+
 // Catch-all wildcard route for SPA client-side routing (React Router fallback)
 app.get("*", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "index.html"));

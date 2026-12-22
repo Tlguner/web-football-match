@@ -52,3 +52,25 @@ Geliştirme modunda (`__DEV__`) uygulama her zaman Google'ın resmi **Test ID**'
   1. `npx eas-cli build -p ios --profile production` (bulutta Mac üzerinde `.ipa` üretir)
   2. `npx eas-cli submit -p ios --latest` ile App Store Connect'e doğrudan yüklenir.
   3. İnceleme öncesi backend'i cold-start olmayan bir sunucu planına geçir ve Apple Review ekibi için bir test hesabı sağla.
+
+---
+
+## 5. Domain + Zoho Mail Free + Resend/Brevo E-posta Kurulumu (`$0/ay`)
+
+Domain aldıktan sonra (örn. `crossteamclash.com`):
+
+### A) `support@crossteamclash.com` Gelen Kutusu (Zoho Mail Forever Free)
+1. [Zoho Mail](https://www.zoho.com/mail/) → **Forever Free Plan** (5 kullanıcıya kadar ücretsiz) seçip domainini ekle.
+2. Zoho'nun verdiği **TXT doğrulama** kaydını ve **MX** kayıtlarını domain DNS paneline (Cloudflare / Porkbun) yapıştır.
+3. `support@crossteamclash.com` hesabını aç → Zoho Web / Mobil uygulamasından kullanıcı ve App Store / Google Play maillerini yönet.
+
+### B) Otomatik OTP / Şifre Sıfırlama Gönderimi (Resend veya Brevo — HTTPS Port 443)
+Backend (`db/authRoutes.js`) hem **Resend** hem **Brevo** API'sini yerleşik olarak destekler (Render SMTP engeline takılmaz!):
+1. **Resend** (aylık 3.000 ücretsiz mail) veya **Brevo** (günde 300 ücretsiz mail) hesabı aç ve domainini ekle (verilen `SPF` + `DKIM` + `DMARC` DNS kayıtlarını yapıştır).
+2. Render → **Environment Variables** içine şunları ekle:
+   - **Resend kullanıyorsan:** `RESEND_API_KEY=re_...`
+   - **Brevo kullanıyorsan:** `BREVO_API_KEY=xkeysib-...`
+   - **Gönderen adresi:** `EMAIL_FROM=CrossTeam Clash <noreply@crossteamclash.com>`
+   - **Yasal sayfalar iletişim adresi:** `SUPPORT_EMAIL=support@crossteamclash.com`
+3. Render'a custom domainini (`crossteamclash.com`) bağlayıp `ALLOWED_ORIGINS=https://crossteamclash.com,https://www.crossteamclash.com` ekle. Mağaza formlarında Privacy Policy olarak **`https://crossteamclash.com/privacy`** URL'sini ver.
+

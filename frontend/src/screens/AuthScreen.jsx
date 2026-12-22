@@ -786,9 +786,7 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
                 <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 text-slate-300 rounded-2xl text-[11px] font-semibold leading-relaxed flex gap-2">
                   <span className="text-base shrink-0 mt-0.5">ℹ️</span>
                   <p>
-                    Enter your registered **Email address** below. We will
-                    generate a secure reset OTP code and output it inside the
-                    backend server console logs.
+                    Enter your registered <strong className="text-white">email address</strong> below. We will send a 6-digit verification code so you can securely reset your password.
                   </p>
                 </div>
 

@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -19,6 +20,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { gameApi } from "../../src/api/gameApi";
 import { GameTopBar } from "../../src/components/GameUI";
+import { API_BASE_URL } from "../../src/config/env";
 import { useAuth } from "../../src/context/AuthContext";
 import { colors, radii, spacing } from "../../src/theme/theme";
 
@@ -272,6 +274,17 @@ export default function ProfileScreen() {
             </>
           )
         )}
+
+        {/* Legal Links (App Store / Google Play compliance) */}
+        <View style={styles.legalRow}>
+          <Pressable onPress={() => Linking.openURL(`${API_BASE_URL}/privacy`).catch(() => {})}>
+            <Text style={styles.legalLink}>Privacy Policy</Text>
+          </Pressable>
+          <Text style={styles.legalSep}>·</Text>
+          <Pressable onPress={() => Linking.openURL(`${API_BASE_URL}/terms`).catch(() => {})}>
+            <Text style={styles.legalLink}>Terms of Service</Text>
+          </Pressable>
+        </View>
       </ScrollView>
 
       {/* Safe 2-Step Account Deletion Confirmation Modal */}
@@ -671,5 +684,22 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "900",
     color: colors.white,
+  },
+  legalRow: {
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingTop: spacing.sm,
+  },
+  legalLink: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: colors.textMuted,
+    textDecorationLine: "underline",
+  },
+  legalSep: {
+    fontSize: 12,
+    color: colors.textDim,
   },
 });
