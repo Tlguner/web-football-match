@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Image,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -649,6 +650,16 @@ export default function AuthScreen() {
             )}
           </View>
 
+          <View style={styles.legalRow}>
+            <Pressable onPress={() => Linking.openURL(`${API_BASE_URL}/privacy`).catch(() => {})}>
+              <Text style={styles.legalLink}>Privacy Policy</Text>
+            </Pressable>
+            <Text style={styles.legalSep}>·</Text>
+            <Pressable onPress={() => Linking.openURL(`${API_BASE_URL}/terms`).catch(() => {})}>
+              <Text style={styles.legalLink}>Terms of Service</Text>
+            </Pressable>
+          </View>
+
           {__DEV__ && (
             <Text style={styles.devFooter}>API: {API_BASE_URL}</Text>
           )}
@@ -939,5 +950,22 @@ const styles = StyleSheet.create({
     textAlign: "center",
     color: colors.textDim,
     marginVertical: -2,
+  },
+  legalRow: {
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: spacing.sm,
+    marginTop: spacing.md,
+  },
+  legalLink: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: colors.textMuted,
+    textDecorationLine: "underline",
+  },
+  legalSep: {
+    fontSize: 11,
+    color: colors.textDim,
   },
 });
