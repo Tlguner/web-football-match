@@ -172,13 +172,13 @@ async function sendOtpEmail(email, username, otpCode, type) {
       });
       if (!res.ok) {
         const errText = await res.text().catch(() => "");
-        console.error(`[Email/Resend] Failed (${res.status}) sending OTP to ${email}: ${errText}`);
+        console.error("[Email/Resend] Failed (%s) sending OTP to %s: %s", res.status, email, errText);
         return false;
       }
-      console.log(`[Email/Resend] Successfully sent OTP email to ${email}`);
+      console.log("[Email/Resend] Successfully sent OTP email to %s", email);
       return true;
     } catch (err) {
-      console.error(`[Email/Resend] Network error sending OTP to ${email}:`, err.message);
+      console.error("[Email/Resend] Network error sending OTP to %s: %s", email, err.message);
       return false;
     }
   }
@@ -202,13 +202,13 @@ async function sendOtpEmail(email, username, otpCode, type) {
       });
       if (!res.ok) {
         const errText = await res.text().catch(() => "");
-        console.error(`[Email/Brevo] Failed (${res.status}) sending OTP to ${email}: ${errText}`);
+        console.error("[Email/Brevo] Failed (%s) sending OTP to %s: %s", res.status, email, errText);
         return false;
       }
-      console.log(`[Email/Brevo] Successfully sent OTP email to ${email}`);
+      console.log("[Email/Brevo] Successfully sent OTP email to %s", email);
       return true;
     } catch (err) {
-      console.error(`[Email/Brevo] Network error sending OTP to ${email}:`, err.message);
+      console.error("[Email/Brevo] Network error sending OTP to %s: %s", email, err.message);
       return false;
     }
   }
@@ -242,10 +242,10 @@ async function sendOtpEmail(email, username, otpCode, type) {
       html: htmlContent,
     });
 
-    console.log(`[SMTP] Successfully sent OTP email to ${email}`);
+    console.log("[SMTP] Successfully sent OTP email to %s", email);
     return true;
   } catch (err) {
-    console.error(`[SMTP] Error sending OTP email to ${email}:`, err);
+    console.error("[SMTP] Error sending OTP email to %s:", email, err);
     return false;
   }
 }
