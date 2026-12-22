@@ -72,10 +72,11 @@ test("API routes reject malformed input types with 400 and removed client-truste
       password: ["Secret1!"],
       otp: ["123456"],
       credential: ["fake"],
+      identityToken: ["fake"],
     });
 
     // 1. All auth endpoints must reject array inputs with 400 instead of crashing
-    for (const ep of ["login", "register", "forgot-password", "reset-password", "verify-otp", "resend-otp", "google"]) {
+    for (const ep of ["login", "register", "forgot-password", "reset-password", "verify-otp", "resend-otp", "google", "apple"]) {
       const res = await fetch(`${base}/api/auth/${ep}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -83,6 +84,14 @@ test("API routes reject malformed input types with 400 and removed client-truste
       });
       assert.equal(res.status, 400, `/api/auth/${ep} should return 400`);
     }
+
+    // 1b. Forged / unsigned Apple identityToken must be strictly rejected with 401
+    const forgedAppleRes = await fetch(`${base}/api/auth/apple`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ identityToken: "not.a.valid.apple.jwt" }),
+    });
+    assert.equal(forgedAppleRes.status, 401, "/api/auth/apple must reject forged tokens with 401");
 
     // 2. Analytics log rejects non-string types with 400
     const analyticsRes = await fetch(`${base}/api/analytics/log`, {

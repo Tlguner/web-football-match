@@ -32,6 +32,7 @@ import {
 import { useAuth } from "../../src/context/AuthContext";
 import { guestGameCache } from "../../src/storage/guestGameCache";
 import { colors, radii, spacing } from "../../src/theme/theme";
+import { maybeShowInterstitial } from "../../src/services/ads";
 import { sounds } from "../../src/utils/sounds";
 
 type ScreenPhase = "MODE_SELECT" | "PLAYING" | "GAME_OVER";
@@ -168,6 +169,7 @@ export default function SingleplayerScreen() {
       if (newRecord) setIsNewHighScore(true);
       setPendingGameOver(false);
       setPhase("GAME_OVER");
+      maybeShowInterstitial();
     },
     [clearTimers]
   );

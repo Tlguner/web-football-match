@@ -173,9 +173,67 @@ async function sendOtpEmail(email, username, otpCode, type) {
   }
 }
 
-// Google Client ID for Google Identity Services (not fallback, loaded from environment only)
+// Google Client IDs for Web + Mobile (iOS / Android) strict audience verification
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || "";
-const googleClient = GOOGLE_CLIENT_ID ? new OAuth2Client(GOOGLE_CLIENT_ID) : null;
+const GOOGLE_AUDIENCES = [
+  ...GOOGLE_CLIENT_ID.split(","),
+  process.env.GOOGLE_IOS_CLIENT_ID || "",
+  process.env.GOOGLE_ANDROID_CLIENT_ID || "",
+]
+  .map((s) => s.trim())
+  .filter(Boolean);
+const googleClient = GOOGLE_AUDIENCES.length > 0 ? new OAuth2Client(GOOGLE_AUDIENCES[0]) : null;
+
+// Apple Sign-In allowed Bundle IDs / Service IDs (App Store Guideline 4.8)
+const APPLE_AUDIENCES = (process.env.APPLE_CLIENT_ID || "com.crossteamclash.app")
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+let appleJwksCache = { keys: null, fetchedAt: 0 };
+const APPLE_JWKS_TTL_MS = 6 * 60 * 60 * 1000;
+
+async function fetchAppleJwks(forceRefresh = false) {
+  if (!forceRefresh && appleJwksCache.keys && Date.now() - appleJwksCache.fetchedAt < APPLE_JWKS_TTL_MS) {
+    return appleJwksCache.keys;
+  }
+  const res = await fetch("https://appleid.apple.com/auth/keys");
+  if (!res.ok) {
+    throw new Error(`Failed to fetch Apple public keys (${res.status})`);
+  }
+  const data = await res.json();
+  if (!data || !Array.isArray(data.keys)) {
+    throw new Error("Invalid Apple JWKS response");
+  }
+  appleJwksCache = { keys: data.keys, fetchedAt: Date.now() };
+  return data.keys;
+}
+
+async function verifyAppleIdentityToken(identityToken) {
+  const decodedHeader = jwt.decode(identityToken, { complete: true });
+  if (!decodedHeader || !decodedHeader.header || !decodedHeader.header.kid) {
+    throw new Error("Malformed Apple identity token header");
+  }
+
+  const kid = decodedHeader.header.kid;
+  let keys = await fetchAppleJwks(false);
+  let jwk = keys.find((k) => k.kid === kid);
+  if (!jwk) {
+    // Key rotation fallback: refresh Apple JWKS once
+    keys = await fetchAppleJwks(true);
+    jwk = keys.find((k) => k.kid === kid);
+  }
+  if (!jwk) {
+    throw new Error("Matching Apple public key not found");
+  }
+
+  const publicKey = crypto.createPublicKey({ key: jwk, format: "jwk" });
+  return jwt.verify(identityToken, publicKey, {
+    algorithms: ["RS256"],
+    issuer: "https://appleid.apple.com",
+    audience: APPLE_AUDIENCES,
+  });
+}
 
 /**
  * GET /api/auth/config
@@ -526,7 +584,7 @@ router.post("/google", authLimiter, async (req, res) => {
   try {
     const { credential } = req.body || {};
 
-    if (!GOOGLE_CLIENT_ID || !googleClient) {
+    if (GOOGLE_AUDIENCES.length === 0 || !googleClient) {
       return res.status(400).json({ message: "Google Authentication is not configured on this server." });
     }
 
@@ -538,7 +596,7 @@ router.post("/google", authLimiter, async (req, res) => {
       // Strictly verify cryptographic signature of Google ID Token against Google's public certs
       const ticket = await googleClient.verifyIdToken({
         idToken: credential,
-        audience: GOOGLE_CLIENT_ID,
+        audience: GOOGLE_AUDIENCES,
       });
       payload = ticket.getPayload();
     } catch (verErr) {
@@ -624,6 +682,118 @@ router.post("/google", authLimiter, async (req, res) => {
   } catch (err) {
     console.error("[Google Auth] Error during Google login:", err);
     return res.status(500).json({ message: "Server error during Google login." });
+  }
+});
+
+/**
+ * POST /api/auth/apple
+ * Cryptographically verifies an Apple Sign-In identityToken against Apple's JWKS public keys.
+ */
+router.post("/apple", authLimiter, async (req, res) => {
+  try {
+    const { identityToken, fullName } = req.body || {};
+
+    if (typeof identityToken !== "string" || !identityToken.trim()) {
+      return res.status(400).json({ message: "Valid Apple identity token is required." });
+    }
+
+    let payload;
+    try {
+      payload = await verifyAppleIdentityToken(identityToken.trim());
+    } catch (verErr) {
+      console.warn("[Apple Auth] Signature verification failed:", verErr.message);
+      return res.status(401).json({ message: "Invalid or unverified Apple identity token." });
+    }
+
+    if (!payload || typeof payload.sub !== "string" || !payload.sub) {
+      return res.status(401).json({ message: "Apple credentials could not be verified." });
+    }
+
+    const appleSub = payload.sub;
+    const email = typeof payload.email === "string" && payload.email.trim()
+      ? payload.email.trim().toLowerCase()
+      : null;
+
+    const database = await db.getDB();
+
+    // 1. Prefer stable Apple subject ID (Apple only sends email on the very first sign-in)
+    let user = await database.get("SELECT * FROM users WHERE apple_sub = ?", [appleSub]);
+
+    // 2. Fallback: link existing account with matching verified email
+    if (!user && email) {
+      user = await database.get("SELECT * FROM users WHERE LOWER(email) = ?", [email]);
+      if (user) {
+        await database.run("UPDATE users SET apple_sub = ? WHERE id = ?", [appleSub, user.id]);
+      }
+    }
+
+    if (!user) {
+      let baseName = "";
+      if (typeof fullName === "string" && fullName.trim()) {
+        baseName = fullName.trim().slice(0, 24);
+      } else if (email) {
+        baseName = email.split("@")[0].slice(0, 24);
+      } else {
+        baseName = `Player_${appleSub.slice(-6)}`;
+      }
+      baseName = baseName.replace(/[^a-zA-Z0-9_\- ]/g, "").trim() || `Player_${Math.floor(1000 + Math.random() * 9000)}`;
+
+      let username = baseName;
+      const existingUser = await database.get("SELECT id FROM users WHERE LOWER(username) = LOWER(?)", [username]);
+      if (existingUser) {
+        username = `${baseName.slice(0, 18)}_${Math.floor(1000 + Math.random() * 9000)}`;
+      }
+
+      const randomPassword = crypto.randomBytes(32).toString("hex");
+      const passwordHash = await bcrypt.hash(randomPassword, 10);
+
+      await database.run(
+        "INSERT INTO users (username, password_hash, email, avatar_url, apple_sub, is_verified) VALUES (?, ?, ?, ?, ?, 1)",
+        [username, passwordHash, email, "default_avatar.svg", appleSub]
+      );
+
+      user = await database.get("SELECT * FROM users WHERE apple_sub = ?", [appleSub]);
+      console.log(`[Apple Auth] Created new Apple Sign-In profile for user: ${username}`);
+    } else {
+      console.log(`[Apple Auth] User logged in via Apple Sign-In: ${user.username}`);
+    }
+
+    const token = jwt.sign(
+      { id: user.id, username: user.username, is_admin: user.is_admin || 0 },
+      JWT_SECRET,
+      { expiresIn: "7d" }
+    );
+
+    res.cookie("token", token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "strict",
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+
+    const isMobileClient = String(req.headers["x-client-type"] || "").toLowerCase() === "mobile";
+    const responseBody = {
+      id: user.id,
+      username: user.username,
+      email: user.email,
+      avatar_url: user.avatar_url,
+      mmr: user.mmr,
+      league: user.league,
+      wins: user.wins,
+      losses: user.losses,
+      singleplayer_highscore: user.singleplayer_highscore || 0,
+      puzzle_best_streak: user.puzzle_best_streak || 0,
+      is_admin: user.is_admin || 0,
+      xp: user.xp || 0,
+      level: user.level || 1,
+    };
+    if (isMobileClient) {
+      responseBody.token = token;
+    }
+    return res.json(responseBody);
+  } catch (err) {
+    console.error("[Apple Auth] Error during Apple login:", err);
+    return res.status(500).json({ message: "Server error during Apple login." });
   }
 });
 

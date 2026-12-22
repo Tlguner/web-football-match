@@ -157,6 +157,9 @@ async function initRuntimeTables() {
   await pool.query(`
     CREATE INDEX IF NOT EXISTS idx_user_daily_attempts_user ON user_daily_attempts(user_id);
   `);
+  await pool.query(`
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS apple_sub VARCHAR(255) UNIQUE;
+  `);
 }
 
 module.exports = {

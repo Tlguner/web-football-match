@@ -16,6 +16,7 @@ import {
   type RankedLeaderboardRow,
   type SingleplayerLeaderboardRow,
 } from "../../src/api/gameApi";
+import { AdBanner } from "../../src/components/AdBanner";
 import { GameTopBar } from "../../src/components/GameUI";
 import { useAuth } from "../../src/context/AuthContext";
 import { colors, radii, spacing } from "../../src/theme/theme";
@@ -196,6 +197,8 @@ export default function LeaderboardScreen() {
             })}
           </View>
         )}
+
+        <AdBanner />
       </ScrollView>
     </SafeAreaView>
   );

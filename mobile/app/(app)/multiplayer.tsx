@@ -33,6 +33,7 @@ import {
 import { GameTopBar, TeamMatchupCard, TimerBar } from "../../src/components/GameUI";
 import { useAuth } from "../../src/context/AuthContext";
 import { colors, radii, spacing } from "../../src/theme/theme";
+import { maybeShowInterstitial } from "../../src/services/ads";
 import { sounds } from "../../src/utils/sounds";
 
 type ScreenMode = "HUB" | "SEARCHING" | "CUSTOM_WAITING" | "ARENA";
@@ -300,6 +301,7 @@ export default function MultiplayerScreen() {
           if (iWon) sounds.levelUp();
           else sounds.wrong();
           refreshProfileRef.current().catch(() => {});
+          maybeShowInterstitial();
         } else {
           setArenaSubPhase("ROUND_OVER");
           if (payload.reason === "win") {

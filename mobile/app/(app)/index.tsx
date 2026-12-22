@@ -13,6 +13,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
+import { AdBanner } from "../../src/components/AdBanner";
 import {
   HowToPlayModal,
   hasSeenHowToPlay,
@@ -311,6 +312,8 @@ export default function MainMenuScreen() {
             onPress={() => openRoute("/(app)/profile")}
           />
         </View>
+
+        <AdBanner />
       </ScrollView>
 
       <HowToPlayModal visible={showHowTo} onClose={handleCloseHowTo} />
