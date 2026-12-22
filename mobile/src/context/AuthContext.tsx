@@ -19,6 +19,8 @@ interface AuthContextValue {
   isAuthenticated: boolean;
   loading: boolean;
   login: (username: string, password: string) => Promise<LoginResponse>;
+  loginWithGoogle: (credential: string) => Promise<LoginResponse>;
+  loginWithApple: (identityToken: string, fullName?: string | null) => Promise<LoginResponse>;
   loginAsGuest: (nickname: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -74,8 +76,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const login = useCallback(async (username: string, password: string) => {
-    const res = await authApi.login(username, password);
+  const applyAuthSession = useCallback(async (res: LoginResponse) => {
     if (!res.token) {
       throw new ApiClientError("Server did not return a mobile authentication token.", 500);
     }
@@ -88,6 +89,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setGuestName(null);
     return res;
   }, []);
+
+  const login = useCallback(
+    async (username: string, password: string) => {
+      const res = await authApi.login(username, password);
+      return applyAuthSession(res);
+    },
+    [applyAuthSession]
+  );
+
+  const loginWithGoogle = useCallback(
+    async (credential: string) => {
+      const res = await authApi.loginWithGoogle(credential);
+      return applyAuthSession(res);
+    },
+    [applyAuthSession]
+  );
+
+  const loginWithApple = useCallback(
+    async (identityToken: string, fullName?: string | null) => {
+      const res = await authApi.loginWithApple(identityToken, fullName);
+      return applyAuthSession(res);
+    },
+    [applyAuthSession]
+  );
 
   const loginAsGuest = useCallback(async (nickname: string) => {
     const clean = nickname.trim().slice(0, 16) || "Guest";
@@ -143,6 +168,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isAuthenticated: Boolean(user || isGuest),
         loading,
         login,
+        loginWithGoogle,
+        loginWithApple,
         loginAsGuest,
         logout,
         refreshProfile,

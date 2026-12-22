@@ -15,6 +15,22 @@ export const authApi = {
     });
   },
 
+  loginWithGoogle(credential: string) {
+    return apiRequest<LoginResponse>("/api/auth/google", {
+      method: "POST",
+      body: { credential },
+      authenticated: false,
+    });
+  },
+
+  loginWithApple(identityToken: string, fullName?: string | null) {
+    return apiRequest<LoginResponse>("/api/auth/apple", {
+      method: "POST",
+      body: { identityToken, fullName: fullName || undefined },
+      authenticated: false,
+    });
+  },
+
   register(username: string, password: string, email?: string) {
     return apiRequest<RegisterResponse>("/api/auth/register", {
       method: "POST",

@@ -18,6 +18,11 @@ import { authApi } from "../../src/api/authApi";
 import { ApiClientError } from "../../src/api/client";
 import { API_BASE_URL } from "../../src/config/env";
 import { useAuth } from "../../src/context/AuthContext";
+import {
+  isNativeSocialAuthAvailable,
+  signInWithAppleNative,
+  signInWithGoogleNative,
+} from "../../src/services/socialAuth";
 import { colors, radii, spacing } from "../../src/theme/theme";
 
 type AuthTab = "login" | "register" | "verify_otp" | "forgot" | "reset" | "guest";
@@ -40,7 +45,8 @@ function generateGuestName(): string {
 }
 
 export default function AuthScreen() {
-  const { login, loginAsGuest } = useAuth();
+  const { login, loginWithGoogle, loginWithApple, loginAsGuest } = useAuth();
+  const nativeSocialReady = isNativeSocialAuthAvailable();
 
   const [tab, setTab] = useState<AuthTab>("login");
   const [username, setUsername] = useState("");
@@ -222,6 +228,40 @@ export default function AuthScreen() {
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     await loginAsGuest(guestName.trim());
+  };
+
+  const handleAppleLogin = async () => {
+    clearAlerts();
+    setBusy(true);
+    try {
+      const { identityToken, fullName } = await signInWithAppleNative();
+      await loginWithApple(identityToken, fullName);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      if (code === "ERR_REQUEST_CANCELED") return;
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
+      setError(err instanceof Error ? err.message : "Apple Sign-In failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleGoogleLogin = async () => {
+    clearAlerts();
+    setBusy(true);
+    try {
+      const idToken = await signInWithGoogleNative();
+      await loginWithGoogle(idToken);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      if (code === "SIGN_IN_CANCELLED") return;
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
+      setError(err instanceof Error ? err.message : "Google Sign-In failed.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   const formatCountdown = (sec: number) => {
@@ -564,19 +604,47 @@ export default function AuthScreen() {
               </View>
             )}
 
-            {/* Footer Guest Switcher on Login/Register */}
+            {/* Footer Social Auth & Guest Switcher on Login/Register */}
             {(tab === "login" || tab === "register") && (
               <>
                 <View style={styles.dividerRow}>
                   <View style={styles.divider} />
-                  <Text style={styles.dividerText}>OR</Text>
+                  <Text style={styles.dividerText}>OR CONTINUE WITH</Text>
                   <View style={styles.divider} />
                 </View>
 
-                <Pressable style={styles.secondaryBtn} onPress={() => switchTab("guest")}>
-                  <Ionicons name="play-circle-outline" size={18} color={colors.primary} />
-                  <Text style={styles.secondaryBtnText}>PLAY AS GUEST</Text>
-                </Pressable>
+                <View style={styles.socialGroup}>
+                  {Platform.OS === "ios" && (
+                    <Pressable
+                      style={[styles.appleBtn, busy && styles.btnDisabled]}
+                      onPress={handleAppleLogin}
+                      disabled={busy}
+                    >
+                      <Ionicons name="logo-apple" size={18} color="#000000" />
+                      <Text style={styles.appleBtnText}>Continue with Apple</Text>
+                    </Pressable>
+                  )}
+
+                  <Pressable
+                    style={[styles.googleBtn, busy && styles.btnDisabled]}
+                    onPress={handleGoogleLogin}
+                    disabled={busy}
+                  >
+                    <Ionicons name="logo-google" size={17} color={colors.text} />
+                    <Text style={styles.googleBtnText}>Continue with Google</Text>
+                  </Pressable>
+
+                  {!nativeSocialReady && (
+                    <Text style={styles.socialHint}>
+                      Apple & Google Sign-In activate in EAS / Store builds.
+                    </Text>
+                  )}
+
+                  <Pressable style={styles.secondaryBtn} onPress={() => switchTab("guest")}>
+                    <Ionicons name="play-circle-outline" size={18} color={colors.primary} />
+                    <Text style={styles.secondaryBtnText}>PLAY AS GUEST</Text>
+                  </Pressable>
+                </View>
               </>
             )}
           </View>
@@ -832,5 +900,44 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
     fontSize: 10,
     color: colors.textDim,
+  },
+  socialGroup: {
+    gap: spacing.sm,
+  },
+  appleBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: "#ffffff",
+    borderRadius: radii.md,
+    paddingVertical: 13,
+  },
+  appleBtnText: {
+    fontSize: 14,
+    fontWeight: "800",
+    color: "#000000",
+  },
+  googleBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: colors.bgDark,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingVertical: 13,
+  },
+  googleBtnText: {
+    fontSize: 14,
+    fontWeight: "800",
+    color: colors.text,
+  },
+  socialHint: {
+    fontSize: 10,
+    textAlign: "center",
+    color: colors.textDim,
+    marginVertical: -2,
   },
 });

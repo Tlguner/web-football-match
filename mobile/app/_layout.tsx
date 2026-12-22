@@ -4,6 +4,7 @@ import { Stack, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AuthProvider, useAuth } from "../src/context/AuthContext";
+import { initAdsAndConsent } from "../src/services/ads";
 import { colors } from "../src/theme/theme";
 
 function AuthGate() {
@@ -46,6 +47,10 @@ function AuthGate() {
 }
 
 export default function RootLayout() {
+  useEffect(() => {
+    initAdsAndConsent().catch(() => {});
+  }, []);
+
   return (
     <SafeAreaProvider>
       <AuthProvider>
