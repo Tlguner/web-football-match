@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Trophy, ArrowLeft, Crown, Medal, Loader2, RefreshCw, AlertCircle } from "lucide-react";
+import { withSport } from "../config/sport";
 
 // Helper: Initials calculation
 const getInitials = (name) => {
@@ -42,7 +43,7 @@ export default function LeaderboardScreen({ onBack }) {
     setLoading(true);
     setError("");
     try {
-      const response = await fetch(`/api/auth/leaderboard?type=${activeTab}`);
+      const response = await fetch(withSport(`/api/auth/leaderboard?type=${activeTab}`));
       if (!response.ok) {
         throw new Error("Failed to load leaderboard.");
       }

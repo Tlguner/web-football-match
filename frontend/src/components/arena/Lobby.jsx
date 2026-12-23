@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Shield, Sparkles, Send, CheckCircle2, Loader2, Edit3 } from 'lucide-react';
 import { fuzzySearch } from '../../utils/fuzzy';
+import { getActiveSportConfig } from '../../config/sport';
 
 export default function Lobby({
   allTeams,
@@ -20,6 +21,7 @@ export default function Lobby({
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(-1);
   const [allowedTeams, setAllowedTeams] = useState([]);
+  const sportCfg = getActiveSportConfig();
 
   const autocompleteRef = useRef(null);
 
@@ -36,19 +38,17 @@ export default function Lobby({
     }
 
     const isObjectList = typeof allTeams[0] === 'object';
-    const filters = customSettings?.regionFilter;
-    const hasActiveFilter = filters && filters.length > 0 && !filters.includes('all');
+    const rawFilters = customSettings?.regionFilter;
+    const filters = Array.isArray(rawFilters) ? rawFilters : rawFilters ? [rawFilters] : [];
+    const hasActiveFilter = filters.length > 0 && !filters.includes('all');
 
     let list = [];
     if (hasActiveFilter) {
+      const regionGroups = sportCfg.lobby.regionGroups || {};
       const allowedLeagues = [];
       filters.forEach(f => {
-        if (f === 'europe') {
-          allowedLeagues.push("English Premier League", "Spanish La Liga", "Italian Serie A", "German Bundesliga", "French Ligue 1", "Dutch Eredivisie", "Portuguese Primeira Liga", "Turkish Süper Lig");
-        } else if (f === 'asia') {
-          allowedLeagues.push("Saudi Pro League");
-        } else if (f === 'americas') {
-          allowedLeagues.push("Major League Soccer (MLS)");
+        if (Array.isArray(regionGroups[f])) {
+          allowedLeagues.push(...regionGroups[f]);
         } else {
           allowedLeagues.push(f);
         }
@@ -135,7 +135,7 @@ export default function Lobby({
       onSubmitTeam(validTeam);
       setTeamInput('');
     } else {
-      alert("Please select a valid football team from the autocomplete dropdown suggestions list.");
+      alert(sportCfg.lobby.invalidTeamAlert);
     }
   };
 
@@ -178,7 +178,9 @@ export default function Lobby({
             <div className="flex flex-col gap-0.5 bg-brand-card/45 p-2.5 rounded-xl border border-brand-border/30">
               <span className="text-brand-textMuted font-bold uppercase tracking-wider text-[9px]">Target / HP</span>
               <span className="text-brand-light font-black">
-                {customSettings.gameMode === "survival" ? `${customSettings.startingHP} HP` : `${customSettings.targetScore} Goals`}
+                {customSettings.gameMode === "survival"
+                  ? `${customSettings.startingHP} HP`
+                  : `${customSettings.targetScore} ${sportCfg.menu.scoreUnitPlural}`}
               </span>
             </div>
             <div className="flex flex-col gap-0.5 bg-brand-card/45 p-2.5 rounded-xl border border-brand-border/30">
@@ -196,19 +198,17 @@ export default function Lobby({
           </div>
           
           <div className="flex flex-col gap-1 bg-brand-card/45 p-3 rounded-xl border border-brand-border/30 text-xs">
-            <span className="text-brand-textMuted font-bold uppercase tracking-wider text-[9px]">League Restriction</span>
+            <span className="text-brand-textMuted font-bold uppercase tracking-wider text-[9px]">{sportCfg.lobby.regionRestrictionTitle}</span>
             <div className="flex flex-wrap gap-1.5 mt-1">
               {(() => {
                 const filters = customSettings.regionFilter;
                 if (!filters || filters === 'all' || (Array.isArray(filters) && (filters.includes('all') || filters.length === 0))) {
-                  return <span className="bg-brand-primary/15 text-brand-primary px-2.5 py-1 rounded-lg font-black uppercase text-[10px] border border-brand-primary/20">All Leagues Allowed</span>;
+                  return <span className="bg-brand-primary/15 text-brand-primary px-2.5 py-1 rounded-lg font-black uppercase text-[10px] border border-brand-primary/20">{sportCfg.lobby.allRegionsAllowed}</span>;
                 }
                 const filterArray = Array.isArray(filters) ? filters : [filters];
+                const regionLabels = sportCfg.lobby.regionLabels || {};
                 return filterArray.map(f => {
-                  let label = f;
-                  if (f === 'europe') label = 'Europe Top Leagues';
-                  else if (f === 'asia') label = 'Saudi Pro League';
-                  else if (f === 'americas') label = 'Major League Soccer (MLS)';
+                  const label = regionLabels[f] || f;
                   return (
                     <span key={f} className="bg-brand-accent/15 text-brand-accent px-2.5 py-1 rounded-lg font-black uppercase text-[10px] border border-brand-accent/20">
                       {label}
@@ -241,7 +241,7 @@ export default function Lobby({
           </div>
         ) : (
           <div className="flex flex-col gap-3 relative" ref={autocompleteRef}>
-            <label className="text-xs uppercase tracking-wider font-extrabold text-brand-secondary/80">Submit a Football Team</label>
+            <label className="text-xs uppercase tracking-wider font-extrabold text-brand-secondary/80">{sportCfg.lobby.submitTeamLabel}</label>
             <div className="flex gap-2">
               <div className="relative flex-1">
                 <input
@@ -249,7 +249,7 @@ export default function Lobby({
                   value={teamInput}
                   onChange={handleTeamChange}
                   onKeyDown={handleKeyDown}
-                  placeholder="e.g. Manchester United, Real Madrid, Inter Milan..."
+                  placeholder={sportCfg.lobby.teamPlaceholder}
                   className="w-full bg-brand-dark/75 border border-brand-border text-brand-light rounded-xl pl-4 pr-10 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary transition-all placeholder:text-brand-textMuted/50"
                 />
                 {teamInput && (

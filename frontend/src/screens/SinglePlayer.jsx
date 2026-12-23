@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { logEvent } from "../utils/analytics";
 import { playCorrect, playWrong, playTimeout, playStreak, playLevelUp } from "../utils/sounds";
+import { getActiveSportConfig, withSport, sportKey } from "../config/sport";
 import {
   Shield,
   Trophy,
@@ -20,6 +21,7 @@ import {
 
 export default function SinglePlayer({ user, isGuestSession, selfName, setUser, onBack }) {
   const navigate = useNavigate();
+  const sportCfg = getActiveSportConfig();
 
   // Core Game State
   const [gameState, setGameState] = useState("MODE_SELECT"); // 'MODE_SELECT', 'PLAYING', 'GAME_OVER'
@@ -66,10 +68,10 @@ export default function SinglePlayer({ user, isGuestSession, selfName, setUser, 
       setHighScore(user.singleplayer_highscore || 0);
     } else {
       const name = selfName || "anonymous_guest";
-      const key = `crossteam_clash_singleplayer_highscore_${difficulty}_guest_${name}`;
+      const key = sportKey(`crossteam_clash_singleplayer_highscore_${difficulty}_guest_${name}`);
       const guestHighScore =
         localStorage.getItem(key) ||
-        localStorage.getItem(`crossteam_clash_singleplayer_highscore_guest_${name}`) ||
+        localStorage.getItem(sportKey(`crossteam_clash_singleplayer_highscore_guest_${name}`)) ||
         0;
       setHighScore(parseInt(guestHighScore, 10));
     }
@@ -172,7 +174,7 @@ export default function SinglePlayer({ user, isGuestSession, selfName, setUser, 
     try {
       const sessionParam = sessionIdRef.current ? `&sessionId=${encodeURIComponent(sessionIdRef.current)}` : "";
       const response = await fetch(
-        `/api/game/singleplayer/question?difficulty=${difficulty}${sessionParam}`,
+        withSport(`/api/game/singleplayer/question?difficulty=${difficulty}${sessionParam}`),
       );
       if (!isActiveRef.current) return;
 
@@ -226,7 +228,7 @@ export default function SinglePlayer({ user, isGuestSession, selfName, setUser, 
     setLoadingQuestion(true);
     try {
       const response = await fetch(
-        `/api/game/singleplayer/question?difficulty=${chosenDifficulty}&newSession=1`,
+        withSport(`/api/game/singleplayer/question?difficulty=${chosenDifficulty}&newSession=1`),
       );
       if (!isActiveRef.current) return;
 
@@ -373,8 +375,8 @@ export default function SinglePlayer({ user, isGuestSession, selfName, setUser, 
 
     if (isGuestSession || !user) {
       const name = selfName || "anonymous_guest";
-      const key = `crossteam_clash_singleplayer_highscore_${difficulty}_guest_${name}`;
-      const fallbackKey = `crossteam_clash_singleplayer_highscore_guest_${name}`;
+      const key = sportKey(`crossteam_clash_singleplayer_highscore_${difficulty}_guest_${name}`);
+      const fallbackKey = sportKey(`crossteam_clash_singleplayer_highscore_guest_${name}`);
 
       const currentLocal = localStorage.getItem(key);
       const currentHighScore = currentLocal ? parseInt(currentLocal, 10) : 0;
@@ -460,7 +462,7 @@ export default function SinglePlayer({ user, isGuestSession, selfName, setUser, 
                   Easy Mode
                 </h3>
                 <p className="text-xs text-brand-textMuted text-center max-w-[200px] leading-relaxed mt-2 font-bold">
-                  Only world-famous superstars and elite legendary players will be asked.
+                  {sportCfg.singlePlayer.easyDesc}
                 </p>
               </div>
               <button
@@ -478,7 +480,7 @@ export default function SinglePlayer({ user, isGuestSession, selfName, setUser, 
                   Normal Mode
                 </h3>
                 <p className="text-xs text-brand-textMuted text-center max-w-[200px] leading-relaxed mt-2 font-bold">
-                  Standard well-known club players and notable international figures will be asked.
+                  {sportCfg.singlePlayer.normalDesc}
                 </p>
               </div>
               <button
@@ -496,7 +498,7 @@ export default function SinglePlayer({ user, isGuestSession, selfName, setUser, 
                   Hard Mode
                 </h3>
                 <p className="text-xs text-brand-textMuted text-center max-w-[200px] leading-relaxed mt-2 font-bold">
-                  Lesser-known squad players requiring niche football trivia knowledge will be asked.
+                  {sportCfg.singlePlayer.hardDesc}
                 </p>
               </div>
               <button
@@ -646,7 +648,7 @@ export default function SinglePlayer({ user, isGuestSession, selfName, setUser, 
 
                 {/* Question Text */}
                 <p className="text-brand-textMuted text-xs text-center font-bold uppercase tracking-wider leading-relaxed">
-                  Find the common player who has played for both clubs!
+                  {sportCfg.singlePlayer.questionPrompt}
                 </p>
 
                 {/* Options Grid (Multiple Choice) */}
@@ -690,7 +692,7 @@ export default function SinglePlayer({ user, isGuestSession, selfName, setUser, 
                             {option.name}
                           </span>
                           <span className="text-[9px] uppercase tracking-wider text-brand-textMuted mt-0.5">
-                            {option.country} • {option.position}
+                            {[option.country, option.position].filter(Boolean).join(" • ")}
                           </span>
                         </div>
                         {statusIcon}
@@ -740,7 +742,7 @@ export default function SinglePlayer({ user, isGuestSession, selfName, setUser, 
                                 {player.name}
                               </span>
                               <span className="text-[9px] text-brand-textMuted">
-                                {player.country} • {player.position}
+                                {[player.country, player.position].filter(Boolean).join(" • ")}
                               </span>
                             </div>
                           ))}

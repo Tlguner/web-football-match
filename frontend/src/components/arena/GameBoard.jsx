@@ -10,17 +10,7 @@ import {
   Flame,
 } from "lucide-react";
 import { fuzzySearch } from "../../utils/fuzzy";
-
-const formatMarketValue = (value) => {
-  if (value === undefined || value === null || value === 0)
-    return "€0 (Obscure)";
-  if (value >= 1000000) {
-    return `€${(value / 1000000).toFixed(1)}M`;
-  } else if (value >= 1000) {
-    return `€${(value / 1000).toFixed(0)}K`;
-  }
-  return `€${value}`;
-};
+import { getActiveSportConfig } from "../../config/sport";
 
 export default function GameBoard({
   team1,
@@ -43,6 +33,7 @@ export default function GameBoard({
   const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(-1);
   const [hasGuessedIncorrectly, setHasGuessedIncorrectly] = useState(false);
   const [shakeInput, setShakeInput] = useState(false);
+  const sportCfg = getActiveSportConfig();
 
   const autocompleteRef = useRef(null);
 
@@ -239,7 +230,7 @@ export default function GameBoard({
             </div>
 
             <p className="text-brand-textMuted text-sm mt-1 max-w-md">
-              Find any football player who played for{" "}
+              {sportCfg.gameBoard.findPlayerPromptPrefix}
               <span className="text-white font-semibold">{team1}</span> AND{" "}
               <span className="text-white font-semibold">{team2}</span>!
             </p>
@@ -293,7 +284,7 @@ export default function GameBoard({
                   value={guessInput}
                   onChange={handleGuessChange}
                   onKeyDown={handleKeyDown}
-                  placeholder="Start typing a player's name (e.g. Lionel)..."
+                  placeholder={sportCfg.gameBoard.guessPlaceholder}
                   className={`w-full bg-brand-dark/75 border text-brand-light rounded-xl pl-4 pr-10 py-3 text-sm focus:outline-none focus:ring-2 transition-all placeholder:text-brand-textMuted/50 ${
                     isPanicMode
                       ? "border-rose-500 ring-2 ring-rose-500/30 shadow-[0_0_15px_rgba(244,63,94,0.15)] animate-shake"
@@ -356,10 +347,17 @@ export default function GameBoard({
                   </p>
                   {roundResult.playerDetails && (
                     <div className="flex flex-col gap-1 mt-2 text-[10px] text-slate-350">
-                      <p className="text-brand-primary font-bold">
-                        {roundResult.playerDetails.country} •{" "}
-                        {roundResult.playerDetails.position}
-                      </p>
+                      {(() => {
+                        const meta = [
+                          roundResult.playerDetails.country,
+                          roundResult.playerDetails.position,
+                        ]
+                          .filter(Boolean)
+                          .join(" • ");
+                        return meta ? (
+                          <p className="text-brand-primary font-bold">{meta}</p>
+                        ) : null;
+                      })()}
                     </div>
                   )}
                   {isCustomRoom &&

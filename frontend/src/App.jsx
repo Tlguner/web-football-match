@@ -33,6 +33,7 @@ import OnboardingModal, {
 } from "./components/OnboardingModal";
 import { isSoundEnabled, toggleSound } from "./utils/sounds";
 import { logEvent } from "./utils/analytics";
+import { getActiveSportConfig } from "./config/sport";
 import "./App.css";
 
 // Helper: Initials calculation
@@ -121,6 +122,7 @@ export default function App() {
 
   const navigate = useNavigate();
   const location = useLocation();
+  const sportCfg = getActiveSportConfig();
 
   const [nameInput, setNameInput] = useState(selfName);
   const [isEditingName, setIsEditingName] = useState(false);
@@ -671,7 +673,7 @@ export default function App() {
               CrossTeam<span className="text-brand-secondary">Clash</span>
             </h1>
             <p className="text-[10px] text-brand-textMuted uppercase font-bold tracking-widest mt-0.5 sm:block hidden">
-              Football Grid Arena
+              {sportCfg.subtitle}
             </p>
           </div>
         </div>
@@ -935,7 +937,7 @@ export default function App() {
       {/* Premium Footer */}
       <footer className="border-t border-brand-border/30 bg-brand-dark/20 text-center py-6 text-xs text-brand-textMuted mt-auto relative z-30">
         <div className="max-w-5xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <p>© 2026 CrossTeam Clash. Production v1.0.5</p>
+          <p>© 2026 CrossTeam Clash. Production v{import.meta.env.VITE_APP_VERSION}</p>
           <div className="flex gap-4 sm:gap-6 font-bold uppercase tracking-wider text-[10px]">
             <button
               onClick={() => setActiveModal("tos")}

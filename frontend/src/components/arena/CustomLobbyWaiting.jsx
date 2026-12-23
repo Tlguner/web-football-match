@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Users, Loader2 } from "lucide-react";
+import { getActiveSportConfig } from "../../config/sport";
 
 export default function CustomLobbyWaiting({
   customRoomCode,
@@ -10,6 +11,7 @@ export default function CustomLobbyWaiting({
   onCopyCode,
 }) {
   const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const sportCfg = getActiveSportConfig();
 
   // Helper: Initials calculation
   const getInitials = (name) => {
@@ -135,7 +137,7 @@ export default function CustomLobbyWaiting({
                 <span className="text-cyan-400">
                   {customSettings.gameMode === "survival"
                     ? `${customSettings.startingHP} HP`
-                    : `${customSettings.targetScore} Goals`}
+                    : `${customSettings.targetScore} ${sportCfg.menu.scoreUnitPlural}`}
                 </span>
               </div>
             </div>

@@ -8,7 +8,7 @@ const nodemailer = require("nodemailer");
 const { OAuth2Client } = require("google-auth-library");
 const db = require("./db");
 const { authenticateToken, JWT_SECRET } = require("./authMiddleware");
-const { DEFAULT_SPORT, parseSportOrRespond } = require("./sports");
+const { DEFAULT_SPORT, getEnabledSports, parseSportOrRespond } = require("./sports");
 const rateLimit = require("express-rate-limit");
 
 const router = express.Router();
@@ -319,7 +319,8 @@ async function verifyAppleIdentityToken(identityToken) {
  */
 router.get("/config", (req, res) => {
   return res.json({
-    googleClientId: GOOGLE_CLIENT_ID || null
+    googleClientId: GOOGLE_CLIENT_ID || null,
+    enabledSports: getEnabledSports(),
   });
 });
 

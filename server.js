@@ -1115,7 +1115,8 @@ io.on("connection", async (socket) => {
           }
 
           if (filteredMatches.length === 0) {
-            io.to(room.id).emit("noMatchingPlayers", { team1, team2 });
+            const reason = usedPairAnswers.length > 0 ? "all_used" : "none";
+            io.to(room.id).emit("noMatchingPlayers", { team1, team2, reason });
 
             let filterDesc = "";
             if (room.isCustom && room.difficulty === "famous")
@@ -2083,7 +2084,8 @@ async function startBotRound(room, team1, team2) {
     }
 
     if (filteredMatches.length === 0) {
-      io.to(room.id).emit("noMatchingPlayers", { team1, team2 });
+      const reason = usedPairAnswers.length > 0 ? "all_used" : "none";
+      io.to(room.id).emit("noMatchingPlayers", { team1, team2, reason });
       const emptyMsg =
         usedPairAnswers.length > 0
           ? `❌ All matching players for ${team1} and ${team2} have already been used in this match. Resetting team lock...`
