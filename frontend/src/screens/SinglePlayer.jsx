@@ -3,11 +3,11 @@ import { useNavigate } from "react-router-dom";
 import { logEvent } from "../utils/analytics";
 import { playCorrect, playWrong, playTimeout, playStreak, playLevelUp } from "../utils/sounds";
 import { getActiveSportConfig, withSport, sportKey } from "../config/sport";
+import GameTimer from "../components/GameTimer";
 import {
   Shield,
   Trophy,
   Heart,
-  Timer,
   ArrowLeft,
   CheckCircle2,
   XCircle,
@@ -43,6 +43,7 @@ export default function SinglePlayer({ user, isGuestSession, selfName, setUser, 
 
   // Feedback animations
   const [roundFeedback, setRoundFeedback] = useState(null); // 'CORRECT', 'INCORRECT', 'TIMEOUT'
+  const [lifeGained, setLifeGained] = useState(false); // true only when the server really added a heart
 
   const timerRef = useRef(null);
   const feedbackTimeoutRef = useRef(null);
@@ -318,6 +319,7 @@ export default function SinglePlayer({ user, isGuestSession, selfName, setUser, 
 
       setRoundFeedback("CORRECT");
       setStreak(nextStreak);
+      setLifeGained(nextLives > lives);
       setLives(nextLives);
 
       if (serverData?.newHighScore || nextStreak > highScore) {
@@ -396,28 +398,6 @@ export default function SinglePlayer({ user, isGuestSession, selfName, setUser, 
       setGameOverXPResult(runXPResult);
     }
   };
-
-  // Styles based on remaining timer
-  const getTimerStyles = () => {
-    const ratio = timerSeconds / 15;
-    if (ratio <= 0.3)
-      return {
-        barColor: "bg-rose-500 shadow-[0_0_12px_rgba(239,68,68,0.5)]",
-        textColor: "text-rose-500 animate-pulse font-black",
-      };
-    if (ratio <= 0.6)
-      return {
-        barColor: "bg-amber-500 shadow-[0_0_12px_rgba(245,158,11,0.5)]",
-        textColor: "text-amber-500 font-bold",
-      };
-    return {
-      barColor: "bg-emerald-500 shadow-[0_0_12px_rgba(16,185,129,0.5)]",
-      textColor: "text-emerald-400 font-bold",
-    };
-  };
-
-  const timerRatio = timerSeconds / 15;
-  const timeStyles = getTimerStyles();
 
   // Helper gradient colors for matchup team cards (sleek, sustainable white-glass style)
   const getCardColor = () => {
@@ -597,27 +577,7 @@ export default function SinglePlayer({ user, isGuestSession, selfName, setUser, 
             ) : question ? (
               <>
                 {/* 1. Timer indicator */}
-                <div className="w-full flex flex-col gap-2">
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="text-brand-textMuted font-bold flex items-center gap-1">
-                      <Timer className="w-4 h-4 text-brand-primary" /> Time
-                    </span>
-                    <span
-                      className={`font-mono text-sm tracking-wider ${timeStyles.textColor}`}
-                    >
-                      {timerSeconds}s
-                    </span>
-                  </div>
-                  <div className="w-full bg-brand-dark/60 h-2 rounded-full overflow-hidden border border-brand-border/40 p-0.5">
-                    <div
-                      className={`h-full rounded-full ${timeStyles.barColor}`}
-                      style={{
-                        width: `${timerRatio * 100}%`,
-                        transition: timerSeconds === 15 || timerSeconds === 0 ? "none" : "width 1s linear"
-                      }}
-                    />
-                  </div>
-                </div>
+                <GameTimer seconds={timerSeconds} maxSeconds={15} />
 
                 {/* 2. Matchup Cards */}
                 <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-4 justify-center w-full mt-1 sm:mt-2 select-none animate-scale-in">
@@ -714,14 +674,14 @@ export default function SinglePlayer({ user, isGuestSession, selfName, setUser, 
                     >
                       <span className="text-sm sm:text-xl font-bold">
                         {roundFeedback === "CORRECT"
-                          ? ((streak + 1) % 5 === 0 ? "❤️ EXTRA LIFE!" : "🏆 CORRECT ANSWER!")
+                          ? (lifeGained ? "❤️ EXTRA LIFE!" : "🏆 CORRECT ANSWER!")
                           : roundFeedback === "TIMEOUT"
                             ? "⏰ TIME'S UP!"
                             : "❌ INCORRECT ANSWER!"}
                       </span>
                       <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider">
                         {roundFeedback === "CORRECT"
-                          ? ((streak + 1) % 5 === 0 ? "+1 Heart" : "+1 Streak Point")
+                          ? (lifeGained ? "+1 Heart" : streak % 5 === 0 ? "Hearts already full" : "+1 Streak Point")
                           : "-1 Life Lost"}
                       </span>
                     </div>
