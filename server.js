@@ -1043,6 +1043,17 @@ io.on("connection", async (socket) => {
         }
       }
 
+      // Re-verify room & submission invariants after awaits to prevent concurrent double-submit races
+      if (
+        rooms[room.id] !== room ||
+        socket.activeRoom !== room.id ||
+        room.currentRound.active ||
+        room.pendingTeams.length >= 2 ||
+        room.pendingTeams.some((p) => p.socketId === socket.id)
+      ) {
+        return;
+      }
+
       room.pendingTeams.push({
         team: resolvedTeam,
         socketId: socket.id,

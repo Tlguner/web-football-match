@@ -168,6 +168,38 @@ async function importSportFromDir({ sport, dir, replace = false, pool }) {
   const playerTeamRows = readCsvFile(resolvedDir, "player_teams.csv");
   const transferRows = readCsvFile(resolvedDir, "player_transfers.csv");
 
+  // Validate all 4 CSVs BEFORE touching the database (protects --replace from wiping data on bad input)
+  if (teamRows.length === 0) {
+    throw new Error("Validation failed: teams.csv is empty.");
+  }
+  if (playerRows.length === 0) {
+    throw new Error("Validation failed: players.csv is empty.");
+  }
+  if (playerTeamRows.length === 0) {
+    throw new Error("Validation failed: player_teams.csv is empty.");
+  }
+  if (transferRows.length === 0) {
+    throw new Error("Validation failed: player_transfers.csv is empty.");
+  }
+
+  for (let i = 0; i < teamRows.length; i++) {
+    const rowSport = String(teamRows[i].sport || "").trim().toLowerCase();
+    if (rowSport !== sport) {
+      throw new Error(
+        `Validation failed: teams.csv row ${i + 2} has sport "${rowSport}", expected "${sport}".`
+      );
+    }
+  }
+
+  for (let i = 0; i < playerRows.length; i++) {
+    const rowSport = String(playerRows[i].sport || "").trim().toLowerCase();
+    if (rowSport !== sport) {
+      throw new Error(
+        `Validation failed: players.csv row ${i + 2} has sport "${rowSport}", expected "${sport}".`
+      );
+    }
+  }
+
   const dbModule = require("../db/db");
   const pgPool = pool || dbModule.getPool();
   const client = await pgPool.connect();

@@ -28,6 +28,8 @@ function testFetch(url, options = {}) {
 
 /**
  * Lightweight Socket.IO v4 WebSocket client built on `ws`.
+ * Waits for the server's initial `allTeams` event (5s timeout) before resolving,
+ * ensuring the server has finished async connection setup and registered all listeners.
  */
 function connectSocketIO(port, authPayload) {
   return new Promise((resolve, reject) => {
@@ -35,6 +37,14 @@ function connectSocketIO(port, authPayload) {
     const listeners = new Map();
     const received = [];
     let settled = false;
+    let readyTimeout = null;
+
+    const clearReadyTimer = () => {
+      if (readyTimeout) {
+        clearTimeout(readyTimeout);
+        readyTimeout = null;
+      }
+    };
 
     const client = {
       ws,
@@ -80,6 +90,7 @@ function connectSocketIO(port, authPayload) {
       },
       close() {
         return new Promise((res) => {
+          clearReadyTimer();
           if (ws.readyState === WebSocket.CLOSED) return res();
           ws.once("close", () => res());
           ws.close();
@@ -98,15 +109,21 @@ function connectSocketIO(port, authPayload) {
         return;
       }
       if (msg.startsWith("40")) {
-        if (!settled) {
-          settled = true;
-          resolve(client);
+        if (!settled && !readyTimeout) {
+          readyTimeout = setTimeout(() => {
+            if (!settled) {
+              settled = true;
+              ws.close();
+              reject(new Error('Timeout waiting for initial "allTeams" event'));
+            }
+          }, 5000);
         }
         return;
       }
       if (msg.startsWith("44")) {
         if (!settled) {
           settled = true;
+          clearReadyTimer();
           let errMsg = "Socket connect error";
           try {
             errMsg = JSON.parse(msg.slice(2)).message || errMsg;
@@ -120,6 +137,11 @@ function connectSocketIO(port, authPayload) {
         try {
           const [event, ...args] = JSON.parse(msg.slice(2));
           received.push({ event, args });
+          if (event === "allTeams" && !settled) {
+            settled = true;
+            clearReadyTimer();
+            resolve(client);
+          }
           const fns = (listeners.get(event) || []).slice();
           fns.forEach((fn) => fn(...args));
         } catch {}
@@ -129,7 +151,16 @@ function connectSocketIO(port, authPayload) {
     ws.on("error", (err) => {
       if (!settled) {
         settled = true;
+        clearReadyTimer();
         reject(err);
+      }
+    });
+
+    ws.on("close", () => {
+      if (!settled) {
+        settled = true;
+        clearReadyTimer();
+        reject(new Error("WebSocket closed before receiving initial allTeams event"));
       }
     });
   });
@@ -385,6 +416,44 @@ test(
         assert.equal(sampleTransfers[1].transfer_date, "2021-01");
       });
 
+      // ─── Test 1b: Importer --replace aborts before DB mutation on sport mismatch or empty CSV ───
+      await t.test("1b. import_sport with --replace rejects mismatched CSV sport or empty CSV without deleting existing data", async () => {
+        const targetSport = hasPreloadedBasketball ? importTestSport : "basketball";
+        const fbBefore = await getSportCounts("football");
+        const targetBefore = await getSportCounts(targetSport);
+
+        // Case A: CSV contains basketball/targetSport rows, but --sport football --replace is passed
+        writeCsvFixtureDir(targetSport);
+        await assert.rejects(
+          () => importSportFromDir({ sport: "football", dir: tmpDir, replace: true, pool }),
+          /Validation failed:.*expected "football"/i
+        );
+        assert.deepEqual(await getSportCounts("football"), fbBefore, "Football rows must not be deleted on sport mismatch");
+        assert.deepEqual(await getSportCounts(targetSport), targetBefore, "Target sport rows must not be altered on sport mismatch");
+
+        // Case B: One of the 4 CSVs is empty, called with --replace
+        const emptyDir = fs.mkdtempSync(path.join(os.tmpdir(), `crossteam-empty-${runId}-`));
+        try {
+          fs.copyFileSync(path.join(tmpDir, "teams.csv"), path.join(emptyDir, "teams.csv"));
+          fs.copyFileSync(path.join(tmpDir, "players.csv"), path.join(emptyDir, "players.csv"));
+          fs.copyFileSync(path.join(tmpDir, "player_teams.csv"), path.join(emptyDir, "player_teams.csv"));
+          fs.writeFileSync(
+            path.join(emptyDir, "player_transfers.csv"),
+            "player_external_id,step,from_team_external_id,to_team_external_id,season\n",
+            "utf8"
+          );
+
+          await assert.rejects(
+            () => importSportFromDir({ sport: targetSport, dir: emptyDir, replace: true, pool }),
+            /Validation failed:.*player_transfers\.csv is empty/i
+          );
+          assert.deepEqual(await getSportCounts(targetSport), targetBefore, "Existing sport rows must not be deleted when a CSV is empty");
+          assert.deepEqual(await getSportCounts("football"), fbBefore, "Football rows must remain intact when a CSV is empty");
+        } finally {
+          fs.rmSync(emptyDir, { recursive: true, force: true });
+        }
+      });
+
       // If basketball was preloaded, seed only our uniquely-named fixture players onto existing/created basketball teams
       if (hasPreloadedBasketball) {
         const bbTeamByExt = new Map();
@@ -480,6 +549,47 @@ test(
           await new Promise((r) => setTimeout(r, 150));
           const locked = s1.received.some((m) => m.event === "pendingTeamsUpdated");
           assert.equal(locked, false, "Unknown team must not lock selection");
+        } finally {
+          await Promise.all([s1.close(), s2.close()]);
+        }
+      });
+
+      // ─── Test 2b: Single player firing two different submitTeam calls back-to-back only locks one team ───
+      await t.test("2b. Back-to-back submitTeam calls from the same player do not start a round or double-lock", async () => {
+        const s1 = await connectSocketIO(port, { token: token1, sport: "basketball" });
+        const s2 = await connectSocketIO(port, { token: token2, sport: "basketball" });
+        try {
+          const createdP = s1.waitFor("customRoomCreated");
+          s1.emit("createCustomRoom", {
+            gameMode: "classic",
+            regionFilter: "all",
+            difficulty: "all",
+            targetScore: 2,
+            timeLimit: 30,
+          });
+          const created = await createdP;
+
+          const m1 = s1.waitFor("matchFound");
+          const m2 = s2.waitFor("matchFound");
+          s2.emit("joinCustomRoom", { roomCode: created.roomCode });
+          await Promise.all([m1, m2]);
+
+          s1.clearReceived();
+          s2.clearReceived();
+
+          // Fire two different valid basketball teams immediately without waiting
+          s1.emit("submitTeam", "Brooklyn Nets");
+          s1.emit("submitTeam", "Los Angeles Lakers");
+
+          const firstLock = await s1.waitFor("pendingTeamsUpdated");
+          assert.equal(firstLock.length, 1, "Only a single team lock should be accepted for player 1");
+
+          await new Promise((r) => setTimeout(r, 300));
+          const roundStarted = s1.received.some((m) => m.event === "roundStarted");
+          assert.equal(roundStarted, false, "Round must not start from a single player's double submitTeam");
+
+          const extraLocks = s1.received.filter((m) => m.event === "pendingTeamsUpdated");
+          assert.equal(extraLocks.length, 0, "Second rapid submitTeam from the same player must be ignored");
         } finally {
           await Promise.all([s1.close(), s2.close()]);
         }
