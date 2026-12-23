@@ -9,6 +9,7 @@ const {
   getSport,
   parseSportOrRespond,
   getSafeScoreColumn,
+  stripDisambiguationYear,
 } = require("./sports");
 
 // ─── Server-Authoritative Question & Session Stores ──────────────────────────
@@ -372,11 +373,55 @@ async function generateQuestionFromDB(sport, difficulty, excludedPlayerIds = [])
     eligibleCommon = commonPlayers;
   }
 
+  // Pick correctAnswer first so distractors never collide with its base name (e.g. same-name players)
+  let correctAnswer;
+  const excPlayers = (cache.recentPlayerIds[difficulty] || []).concat(excludedPlayerIds);
+  let availableCommon = eligibleCommon.filter((p) => !excPlayers.includes(p.id));
+  if (availableCommon.length === 0) {
+    availableCommon = eligibleCommon;
+  }
+
+  if (difficulty === "easy" && sportCfg.preferMultiTeamAnswer && availableCommon.length > 1) {
+    const popularityRows = await database.all(
+      `SELECT pt.player_id, COUNT(pt.team_id) as team_count
+       FROM player_teams pt
+       JOIN teams t ON pt.team_id = t.id
+       WHERE t.sport = ?
+         AND pt.player_id IN (${availableCommon.map(() => "?").join(",")})
+       GROUP BY pt.player_id
+       ORDER BY team_count DESC`,
+      [sport, ...availableCommon.map((p) => p.id)]
+    );
+
+    const topCount = Math.max(1, Math.ceil(popularityRows.length / 2));
+    const popularIds = new Set(popularityRows.slice(0, topCount).map((r) => r.player_id));
+    const popularPlayers = availableCommon.filter((p) => popularIds.has(p.id));
+    correctAnswer = popularPlayers[Math.floor(Math.random() * popularPlayers.length)];
+  } else {
+    correctAnswer = availableCommon[Math.floor(Math.random() * availableCommon.length)];
+  }
+
+  recordRecentPlayer(sport, difficulty, correctAnswer.id);
+
+  // Track base names (without trailing birth-year suffix) so no two options share the same display name
+  const usedOptionBaseNames = new Set([stripDisambiguationYear(correctAnswer.name)]);
+  let distractors = [];
+  const appendUniqueDistractors = (candidates) => {
+    for (const cand of candidates || []) {
+      if (distractors.length >= 3) break;
+      if (distractors.some((d) => d.id === cand.id)) continue;
+      const baseName = stripDisambiguationYear(cand.name);
+      if (usedOptionBaseNames.has(baseName)) continue;
+      usedOptionBaseNames.add(baseName);
+      distractors.push(cand);
+    }
+  };
+
   // Fetch realistic distractors (played for team1 or team2, but not both, strictly within sport)
   const primaryDistractorRule = sportCfg.singleplayer.distractorPrimary[difficulty];
   const primaryScore = buildScoreClause("p", scoreCol, primaryDistractorRule);
 
-  let distractors = await database.all(
+  const primaryCandidates = await database.all(
     `SELECT id, name, country, position, market_value, popularity_score
      FROM (
        SELECT DISTINCT p.id, p.name, p.country, p.position, p.market_value, p.popularity_score
@@ -392,13 +437,14 @@ async function generateQuestionFromDB(sport, difficulty, excludedPlayerIds = [])
          )
      ) sub
      ORDER BY RANDOM()
-     LIMIT 3`,
+     LIMIT 10`,
     [sport, team1Id, team2Id, ...primaryScore.params, team1Id, team2Id]
   );
+  appendUniqueDistractors(primaryCandidates);
 
   // Fallback 1: relax score threshold on the same two teams
   if (distractors.length < 3) {
-    const needed = 3 - distractors.length;
+    const fetchLimit = (3 - distractors.length) * 4;
     const existingIds = distractors.map((d) => d.id);
     const placeholders = existingIds.length > 0 ? existingIds.map(() => "?").join(",") : "0";
 
@@ -429,15 +475,15 @@ async function generateQuestionFromDB(sport, difficulty, excludedPlayerIds = [])
          )
        ORDER BY ${orderClause}
        LIMIT ?`,
-      [sport, team1Id, team2Id, ...existingIds, ...fbScore.params, team1Id, team2Id, needed]
+      [sport, team1Id, team2Id, ...existingIds, ...fbScore.params, team1Id, team2Id, fetchLimit]
     );
 
-    distractors = distractors.concat(fallbackDistractors);
+    appendUniqueDistractors(fallbackDistractors);
   }
 
   // Fallback 2: random players from the same sport matching difficulty score rule
   if (distractors.length < 3) {
-    const remainingNeeded = 3 - distractors.length;
+    const fetchLimit = (3 - distractors.length) * 4;
     const commonPlayerIds = commonPlayers.map((p) => p.id);
     const distractorIds = distractors.map((d) => d.id);
     const combinedExcluded = commonPlayerIds.concat(distractorIds);
@@ -460,7 +506,7 @@ async function generateQuestionFromDB(sport, difficulty, excludedPlayerIds = [])
          ) sub
          ORDER BY RANDOM()
          LIMIT ?`,
-        [sport, ...combinedExcluded, ...rndScore.params, remainingNeeded]
+        [sport, ...combinedExcluded, ...rndScore.params, fetchLimit]
       );
     } else {
       randomFallback = await database.all(
@@ -471,16 +517,16 @@ async function generateQuestionFromDB(sport, difficulty, excludedPlayerIds = [])
            ${rndScore.clause}
          ORDER BY RANDOM()
          LIMIT ?`,
-        [sport, ...combinedExcluded, ...rndScore.params, remainingNeeded]
+        [sport, ...combinedExcluded, ...rndScore.params, fetchLimit]
       );
     }
 
-    distractors = distractors.concat(randomFallback);
+    appendUniqueDistractors(randomFallback);
   }
 
   // Fallback 3: any remaining non-common players strictly within this sport (for tiny test fixtures)
   if (distractors.length < 3) {
-    const remainingNeeded = 3 - distractors.length;
+    const fetchLimit = (3 - distractors.length) * 4;
     const combinedExcluded = commonPlayers.map((p) => p.id).concat(distractors.map((d) => d.id));
     const placeholders = combinedExcluded.length > 0 ? combinedExcluded.map(() => "?").join(",") : "0";
 
@@ -491,40 +537,10 @@ async function generateQuestionFromDB(sport, difficulty, excludedPlayerIds = [])
          AND p.id NOT IN (${placeholders})
        ORDER BY RANDOM()
        LIMIT ?`,
-      [sport, ...combinedExcluded, remainingNeeded]
+      [sport, ...combinedExcluded, fetchLimit]
     );
-    distractors = distractors.concat(finalFallback);
+    appendUniqueDistractors(finalFallback);
   }
-
-  // Form options (1 correct answer + 3 distractors)
-  let correctAnswer;
-  const excPlayers = (cache.recentPlayerIds[difficulty] || []).concat(excludedPlayerIds);
-  let availableCommon = eligibleCommon.filter((p) => !excPlayers.includes(p.id));
-  if (availableCommon.length === 0) {
-    availableCommon = eligibleCommon;
-  }
-
-  if (difficulty === "easy" && sportCfg.preferMultiTeamAnswer && availableCommon.length > 1) {
-    const popularityRows = await database.all(
-      `SELECT pt.player_id, COUNT(pt.team_id) as team_count
-       FROM player_teams pt
-       JOIN teams t ON pt.team_id = t.id
-       WHERE t.sport = ?
-         AND pt.player_id IN (${availableCommon.map(() => "?").join(",")})
-       GROUP BY pt.player_id
-       ORDER BY team_count DESC`,
-      [sport, ...availableCommon.map((p) => p.id)]
-    );
-
-    const topCount = Math.max(1, Math.ceil(popularityRows.length / 2));
-    const popularIds = new Set(popularityRows.slice(0, topCount).map((r) => r.player_id));
-    const popularPlayers = availableCommon.filter((p) => popularIds.has(p.id));
-    correctAnswer = popularPlayers[Math.floor(Math.random() * popularPlayers.length)];
-  } else {
-    correctAnswer = availableCommon[Math.floor(Math.random() * availableCommon.length)];
-  }
-
-  recordRecentPlayer(sport, difficulty, correctAnswer.id);
 
   const options = [correctAnswer, ...distractors].sort(() => 0.5 - Math.random());
 
@@ -532,7 +548,13 @@ async function generateQuestionFromDB(sport, difficulty, excludedPlayerIds = [])
     team1,
     team2,
     options: options.map(mapPlayerPublicFields),
-    correctAnswer: { id: correctAnswer.id, name: correctAnswer.name },
+    correctAnswer: {
+      id: correctAnswer.id,
+      name: correctAnswer.name,
+      ...(correctAnswer.popularity_score !== undefined && correctAnswer.popularity_score !== null
+        ? { popularity_score: Number(correctAnswer.popularity_score) }
+        : {}),
+    },
     commonPlayersDetails: commonPlayers.map(mapPlayerPublicFields),
   };
 }

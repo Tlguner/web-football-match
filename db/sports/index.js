@@ -1,10 +1,12 @@
 const football = require("./football");
+const basketball = require("./basketball");
 
 const DEFAULT_SPORT = "football";
 const ALLOWED_SCORE_COLUMNS = new Set(["market_value", "popularity_score"]);
 
 const SPORTS = {
   football,
+  basketball,
 };
 
 class SportError extends Error {
@@ -95,17 +97,42 @@ function getSafeScoreColumn(sportKey) {
 }
 
 /**
- * Calculates Survival HP damage tier using sport-specific damageTiers config.
+ * Strips a trailing birth-year disambiguation suffix like " (1962)" for base-name matching/dedup.
  */
-function calculateDamageForSport(sportKey, scoreValue) {
+function stripDisambiguationYear(name) {
+  if (typeof name !== "string") return "";
+  return name.replace(/\s*\(\d{4}\)\s*$/, "").trim().toLowerCase();
+}
+
+/**
+ * Calculates Survival HP damage tier using sport-specific damageTiers and optional journeymanCap.
+ */
+function calculateDamageForSport(sportKey, scoreValue, teamCount = 0) {
   const cfg = getSport(sportKey);
   const score = Number(scoreValue) || 0;
+  let result = { damage: 1500, tier: "Obscure / Hard" };
   for (const tier of cfg.damageTiers) {
     if (score >= tier.minScore) {
-      return { damage: tier.damage, tier: tier.tier };
+      result = { damage: tier.damage, tier: tier.tier };
+      break;
     }
   }
-  return { damage: 1500, tier: "Obscure / Hard" };
+
+  if (cfg.journeymanCap) {
+    const minTeams =
+      typeof cfg.journeymanCap === "object"
+        ? Number(cfg.journeymanCap.minTeams)
+        : Number(cfg.journeymanCap);
+    const maxDamage =
+      typeof cfg.journeymanCap === "object" && typeof cfg.journeymanCap.maxDamage === "number"
+        ? cfg.journeymanCap.maxDamage
+        : 600;
+    if (Number.isFinite(minTeams) && Number(teamCount) >= minTeams && result.damage > maxDamage) {
+      result = { damage: maxDamage, tier: `${result.tier} (Journeyman)` };
+    }
+  }
+
+  return result;
 }
 
 /**
@@ -138,6 +165,7 @@ module.exports = {
   parseSport,
   parseSportOrRespond,
   getSafeScoreColumn,
+  stripDisambiguationYear,
   calculateDamageForSport,
   registerSport,
   unregisterSport,

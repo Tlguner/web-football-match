@@ -43,8 +43,18 @@ const {
   DEFAULT_SPORT,
   getSport,
   parseSport,
+  stripDisambiguationYear,
   calculateDamageForSport,
 } = require("./db/sports");
+
+function findMatchingAnswer(guess, candidates) {
+  if (typeof guess !== "string" || !Array.isArray(candidates)) return null;
+  const formatted = guess.toLowerCase().trim();
+  if (!formatted) return null;
+  const exact = candidates.find((p) => p.name.toLowerCase().trim() === formatted);
+  if (exact) return exact;
+  return candidates.find((p) => stripDisambiguationYear(p.name) === formatted) || null;
+}
 
 const app = express();
 app.set("trust proxy", 1);
@@ -456,6 +466,7 @@ function createRankedRoom(p1Id, p2Id, sport = DEFAULT_SPORT) {
         allValidAnswers: [],
       },
       pendingTeams: [],
+      usedPlayerIds: new Set(),
       skipVotes: new Set(),
       rematchVotes: new Set(),
       timerSeconds: 30,
@@ -666,6 +677,7 @@ io.on("connection", async (socket) => {
             allValidAnswers: [],
           },
           pendingTeams: [],
+          usedPlayerIds: new Set(),
           skipVotes: new Set(),
           rematchVotes: new Set(),
           timerSeconds: 30,
@@ -820,6 +832,7 @@ io.on("connection", async (socket) => {
           allValidAnswers: [],
         },
         pendingTeams: [],
+        usedPlayerIds: new Set(),
         skipVotes: new Set(),
         rematchVotes: new Set(),
         timerSeconds: parsedTimeLimit,
@@ -955,9 +968,29 @@ io.on("connection", async (socket) => {
       room.pendingTeams.length < 2 &&
       !alreadySubmitted
     ) {
-      // Region / Conference Filter validation for Custom Rooms (driven strictly by sport config)
       const roomSport = room.sport || DEFAULT_SPORT;
       const sportCfg = getSport(roomSport);
+      let resolvedTeam = typeof team === "string" ? team.trim() : "";
+      let exactTeamRow = null;
+
+      // Exact-match sports require a verified team name or display_name before locking
+      if (sportCfg.teamMatch === "exact") {
+        try {
+          exactTeamRow = await db.findExactTeam(resolvedTeam, roomSport);
+        } catch (err) {
+          console.error("Error validating exact team:", err);
+        }
+        if (!exactTeamRow) {
+          socket.emit(
+            "matchmakingError",
+            `⚠️ Unknown team: "${resolvedTeam}". Please select a valid team from the list.`,
+          );
+          return;
+        }
+        resolvedTeam = exactTeamRow.name;
+      }
+
+      // Region / Conference Filter validation for Custom Rooms (driven strictly by sport config)
       if (room.isCustom && room.regionFilter) {
         const filters = Array.isArray(room.regionFilter)
           ? room.regionFilter
@@ -966,14 +999,16 @@ io.on("connection", async (socket) => {
 
         if (!hasAll) {
           try {
-            const teamObj = await db
-              .getDB()
-              .then((d) =>
-                d.get(
-                  "SELECT league FROM teams WHERE sport = ? AND (LOWER(TRIM(name)) = LOWER(TRIM(?)) OR LOWER(TRIM(COALESCE(display_name, ''))) = LOWER(TRIM(?)))",
-                  [roomSport, team, team],
-                ),
-              );
+            const teamObj =
+              exactTeamRow ||
+              (await db
+                .getDB()
+                .then((d) =>
+                  d.get(
+                    "SELECT league FROM teams WHERE sport = ? AND (LOWER(TRIM(name)) = LOWER(TRIM(?)) OR LOWER(TRIM(COALESCE(display_name, ''))) = LOWER(TRIM(?)))",
+                    [roomSport, resolvedTeam, resolvedTeam],
+                  ),
+                ));
             if (teamObj) {
               const league = teamObj.league;
               const allowedLeagues = [];
@@ -997,7 +1032,7 @@ io.on("connection", async (socket) => {
 
                 socket.emit(
                   "matchmakingError",
-                  `⚠️ Only teams from the selected league(s)/region(s) [${regionNames}] can be selected in this room. "${team}" is not allowed!`,
+                  `⚠️ Only teams from the selected league(s)/region(s) [${regionNames}] can be selected in this room. "${resolvedTeam}" is not allowed!`,
                 );
                 return;
               }
@@ -1009,7 +1044,7 @@ io.on("connection", async (socket) => {
       }
 
       room.pendingTeams.push({
-        team,
+        team: resolvedTeam,
         socketId: socket.id,
         playerName: players[socket.id],
       });
@@ -1024,7 +1059,7 @@ io.on("connection", async (socket) => {
 
       // If we now have 2 teams locked, compute matching players and start round!
       if (room.isBotMatch && room.pendingTeams.length === 1) {
-        triggerBotTeamSelection(room, team);
+        triggerBotTeamSelection(room, resolvedTeam);
       }
 
       if (room.pendingTeams.length === 2) {
@@ -1047,13 +1082,24 @@ io.on("connection", async (socket) => {
         try {
           const matches = await db.getMatchingPlayers(team1, team2, roomSport);
 
-          let filteredMatches = matches;
+          let difficultyMatches = matches;
           const scoreCol = sportCfg.scoreColumn;
           const thresholds = sportCfg.customDifficultyThresholds || {};
           if (room.isCustom && room.difficulty && typeof thresholds[room.difficulty] === "number") {
             const minThreshold = thresholds[room.difficulty];
-            filteredMatches = matches.filter(
+            difficultyMatches = matches.filter(
               (p) => (Number(p[scoreCol]) || 0) >= minThreshold,
+            );
+          }
+
+          let filteredMatches = difficultyMatches;
+          let usedPairAnswers = [];
+          if (sportCfg.noRepeatPlayers && room.usedPlayerIds) {
+            usedPairAnswers = difficultyMatches.filter((p) =>
+              room.usedPlayerIds.has(p.id),
+            );
+            filteredMatches = difficultyMatches.filter(
+              (p) => !room.usedPlayerIds.has(p.id),
             );
           }
 
@@ -1066,9 +1112,14 @@ io.on("connection", async (socket) => {
             if (room.isCustom && room.difficulty === "elite")
               filterDesc = " (Elite Only)";
 
+            const emptyMsg =
+              usedPairAnswers.length > 0
+                ? `❌ All matching players${filterDesc} for ${team1} and ${team2} have already been used in this match. Resetting team lock...`
+                : `❌ No players in our database${filterDesc} played for both ${team1} and ${team2}. Resetting team lock...`;
+
             io.to(room.id).emit("chatMessage", {
               sender: "System",
-              message: `❌ No players in our database${filterDesc} played for both ${team1} and ${team2}. Resetting team lock...`,
+              message: emptyMsg,
               isSystem: true,
             });
             room.pendingTeams = [];
@@ -1081,6 +1132,7 @@ io.on("connection", async (socket) => {
               team2,
               validPlayers: filteredMatches.map((p) => p.name.toLowerCase()),
               allValidAnswers: filteredMatches,
+              usedPairAnswers,
             };
 
             room.skipVotes.clear(); // Clear skip votes for the new round
@@ -1114,8 +1166,14 @@ io.on("connection", async (socket) => {
     const room = rooms[socket.activeRoom];
     if (!room.currentRound.active) return;
 
-    const formattedGuess = guess.toLowerCase().trim();
-    if (room.currentRound.validPlayers.includes(formattedGuess)) {
+    const roomSport = room.sport || DEFAULT_SPORT;
+    const sportCfg = getSport(roomSport);
+    const correctPlayerDetails = findMatchingAnswer(
+      guess,
+      room.currentRound.allValidAnswers,
+    );
+
+    if (correctPlayerDetails) {
       // Clear round timer
       clearInterval(room.timerInterval);
       if (room.botActionTimeout) {
@@ -1124,10 +1182,9 @@ io.on("connection", async (socket) => {
       }
       room.currentRound.active = false;
 
-      // Find matching player details
-      const correctPlayerDetails = room.currentRound.allValidAnswers.find(
-        (p) => p.name.toLowerCase() === formattedGuess,
-      );
+      if (sportCfg.noRepeatPlayers && room.usedPlayerIds && correctPlayerDetails.id != null) {
+        room.usedPlayerIds.add(correctPlayerDetails.id);
+      }
 
       logServerEvent(
         socket.sessionId,
@@ -1155,12 +1212,17 @@ io.on("connection", async (socket) => {
       if (room.gameMode === "survival") {
         const loserId =
           room.player1Id === socket.id ? room.player2Id : room.player1Id;
-        const roomSport = room.sport || DEFAULT_SPORT;
-        const sportCfg = getSport(roomSport);
         const playerScoreVal = correctPlayerDetails
           ? Number(correctPlayerDetails[sportCfg.scoreColumn]) || 0
           : 0;
-        const dynamicRes = calculateDamageForSport(roomSport, playerScoreVal);
+        const playerTeamCount = correctPlayerDetails
+          ? Number(correctPlayerDetails.team_count) || 0
+          : 0;
+        const dynamicRes = calculateDamageForSport(
+          roomSport,
+          playerScoreVal,
+          playerTeamCount,
+        );
 
         // Scale damage proportionally to starting HP (relative to 5000 HP baseline)
         const scaleFactor = (room.startingHP || 5000) / 5000;
@@ -1215,9 +1277,14 @@ io.on("connection", async (socket) => {
       if (!isMatchWon) {
         setTimeout(() => {
           startLobbyTimer(room);
-        }, 5000);
+        }, 5000).unref();
       }
     } else {
+      const usedMatch =
+        sportCfg.noRepeatPlayers
+          ? findMatchingAnswer(guess, room.currentRound.usedPairAnswers || [])
+          : null;
+
       logServerEvent(
         socket.sessionId,
         socket.userId,
@@ -1232,12 +1299,26 @@ io.on("connection", async (socket) => {
               : "casual",
           player_name: guess,
           correct: false,
+          already_used: Boolean(usedMatch),
           team_a: room.currentRound.team1,
           team_b: room.currentRound.team2,
         },
       );
 
-      socket.emit("incorrectGuess", guess);
+      if (usedMatch) {
+        socket.emit("playerAlreadyUsed", {
+          guess,
+          playerName: usedMatch.name,
+          message: `${usedMatch.name} has already been used in this match!`,
+        });
+        socket.emit("chatMessage", {
+          sender: "System",
+          message: `⚠️ ${usedMatch.name} has already been used in this match! Choose a different player.`,
+          isSystem: true,
+        });
+      } else {
+        socket.emit("incorrectGuess", guess);
+      }
     }
   });
 
@@ -1316,6 +1397,7 @@ io.on("connection", async (socket) => {
             room.gameMode === "survival" ? room.startingHP || 5000 : 0;
         }
         room.pendingTeams = [];
+        if (room.usedPlayerIds) room.usedPlayerIds.clear();
         room.skipVotes.clear();
         room.rematchVotes.clear();
         room.currentRound = {
@@ -1324,6 +1406,7 @@ io.on("connection", async (socket) => {
           team2: null,
           validPlayers: [],
           allValidAnswers: [],
+          usedPairAnswers: [],
         };
 
         io.to(room.id).emit("rematchStarted");
@@ -1336,6 +1419,7 @@ io.on("connection", async (socket) => {
           room.gameMode === "survival" ? room.startingHP || 5000 : 0;
       }
       room.pendingTeams = [];
+      if (room.usedPlayerIds) room.usedPlayerIds.clear();
       room.skipVotes.clear();
       room.rematchVotes.clear();
       room.currentRound = {
@@ -1344,6 +1428,7 @@ io.on("connection", async (socket) => {
         team2: null,
         validPlayers: [],
         allValidAnswers: [],
+        usedPairAnswers: [],
       };
 
       io.to(room.id).emit("rematchStarted");
@@ -1433,6 +1518,7 @@ function handleRoomExit(socket) {
 
 // Scoped Timer Helpers per Room
 function startLobbyTimer(room) {
+  if (!room || !rooms[room.id] || room.currentRound.active) return;
   clearInterval(room.lobbyTimerInterval);
   clearInterval(room.timerInterval);
 
@@ -1440,6 +1526,10 @@ function startLobbyTimer(room) {
   io.to(room.id).emit("lobbyTimerUpdate", room.lobbyTimerSeconds);
 
   room.lobbyTimerInterval = setInterval(() => {
+    if (!rooms[room.id]) {
+      clearInterval(room.lobbyTimerInterval);
+      return;
+    }
     const isMatchOver =
       room.gameMode === "survival"
         ? Object.values(room.scores).some((hp) => hp <= 0)
@@ -1853,6 +1943,7 @@ function startBotMatch(socket, type) {
       allValidAnswers: [],
     },
     pendingTeams: [],
+    usedPlayerIds: new Set(),
     skipVotes: new Set(),
     rematchVotes: new Set(),
     timerSeconds: 30,
@@ -1969,12 +2060,26 @@ async function triggerBotTeamSelection(room, userTeam) {
 
 async function startBotRound(room, team1, team2) {
   try {
-    const matches = await db.getMatchingPlayers(team1, team2, room.sport || DEFAULT_SPORT);
-    if (matches.length === 0) {
+    const roomSport = room.sport || DEFAULT_SPORT;
+    const sportCfg = getSport(roomSport);
+    const matches = await db.getMatchingPlayers(team1, team2, roomSport);
+
+    let filteredMatches = matches;
+    let usedPairAnswers = [];
+    if (sportCfg.noRepeatPlayers && room.usedPlayerIds) {
+      usedPairAnswers = matches.filter((p) => room.usedPlayerIds.has(p.id));
+      filteredMatches = matches.filter((p) => !room.usedPlayerIds.has(p.id));
+    }
+
+    if (filteredMatches.length === 0) {
       io.to(room.id).emit("noMatchingPlayers", { team1, team2 });
+      const emptyMsg =
+        usedPairAnswers.length > 0
+          ? `❌ All matching players for ${team1} and ${team2} have already been used in this match. Resetting team lock...`
+          : `❌ No players in our database played for both ${team1} and ${team2}. Resetting team lock...`;
       io.to(room.id).emit("chatMessage", {
         sender: "System",
-        message: `❌ No players in our database played for both ${team1} and ${team2}. Resetting team lock...`,
+        message: emptyMsg,
         isSystem: true,
       });
       room.pendingTeams = [];
@@ -1986,8 +2091,9 @@ async function startBotRound(room, team1, team2) {
         active: true,
         team1,
         team2,
-        validPlayers: matches.map((p) => p.name.toLowerCase()),
-        allValidAnswers: matches,
+        validPlayers: filteredMatches.map((p) => p.name.toLowerCase()),
+        allValidAnswers: filteredMatches,
+        usedPairAnswers,
       };
 
       room.skipVotes.clear();
@@ -1996,7 +2102,7 @@ async function startBotRound(room, team1, team2) {
       io.to(room.id).emit("roundStarted", {
         team1,
         team2,
-        matchCount: matches.length,
+        matchCount: filteredMatches.length,
       });
 
       // Start countdown timer
@@ -2039,14 +2145,20 @@ function triggerBotGameplayAction(room) {
 async function executeBotGuess(room, guess) {
   if (!room.currentRound.active) return;
 
-  const formattedGuess = guess.toLowerCase().trim();
-  const correctPlayerDetails = room.currentRound.allValidAnswers.find(
-    (p) => p.name.toLowerCase() === formattedGuess,
+  const roomSport = room.sport || DEFAULT_SPORT;
+  const sportCfg = getSport(roomSport);
+  const correctPlayerDetails = findMatchingAnswer(
+    guess,
+    room.currentRound.allValidAnswers,
   );
 
   if (correctPlayerDetails) {
     clearInterval(room.timerInterval);
     room.currentRound.active = false;
+
+    if (sportCfg.noRepeatPlayers && room.usedPlayerIds && correctPlayerDetails.id != null) {
+      room.usedPlayerIds.add(correctPlayerDetails.id);
+    }
 
     const botId = room.player2Id;
     room.scores[botId] = (room.scores[botId] || 0) + 1;
