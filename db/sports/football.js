@@ -142,6 +142,7 @@ function mapTransferTeamName(name) {
 module.exports = {
   key: "football",
   scoreColumn: "market_value",
+  scoreUnitPlural: "Goals",
   teamMatch: "contains",
   noRepeatPlayers: false,
   journeymanCap: null,

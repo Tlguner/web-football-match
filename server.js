@@ -925,9 +925,11 @@ io.on("connection", async (socket) => {
 
     // Sync initial room scoreboard & logs
     broadcastRoomPlayers(customRoom);
+    const customSportCfg = getSport(customRoom.sport || DEFAULT_SPORT);
+    const scoreUnitPlural = customSportCfg.scoreUnitPlural || "Goals";
     io.to(customRoom.id).emit("chatMessage", {
       sender: "System",
-      message: `🏆 Custom Match Started! Mode: ${customRoom.gameMode === "survival" ? `Survival (${customRoom.startingHP || 5000} HP)` : `Classic (${customRoom.targetScore || 3} Goals)`}. Filter: ${
+      message: `🏆 Custom Match Started! Mode: ${customRoom.gameMode === "survival" ? `Survival (${customRoom.startingHP || 5000} HP)` : `Classic (${customRoom.targetScore || 3} ${scoreUnitPlural})`}. Filter: ${
         (Array.isArray(customRoom.regionFilter) ? customRoom.regionFilter.includes("all") : customRoom.regionFilter === "all")
           ? "None"
           : (Array.isArray(customRoom.regionFilter)

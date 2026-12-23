@@ -42,6 +42,8 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
   const [resetToken, setResetToken] = useState("");
   const [guestName, setGuestName] = useState(initialGuestPrefill);
   const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileFailed, setTurnstileFailed] = useState(false);
+  const isVerifyingGuest = Boolean(import.meta.env.VITE_TURNSTILE_SITE_KEY) && !turnstileToken;
   const [isGuestMode, setIsGuestMode] = useState(Boolean(initialGuestPrefill));
   const [googleClientId, setGoogleClientId] = useState("");
   const [otp, setOtp] = useState("");
@@ -54,6 +56,7 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
   // Auto-render Turnstile widget for guest login flow (with progressive fallback)
   useEffect(() => {
     let interval;
+    let slowTimer;
     const siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY;
 
     if (isGuestMode && siteKey) {
@@ -68,9 +71,11 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
                 appearance: "interaction-only",
                 callback: (token) => {
                   setTurnstileToken(token);
+                  setTurnstileFailed(false);
                 },
                 "error-callback": () => {
-                  console.warn("[Turnstile] Verification failed or network blocked. Gracefully permitting guest entry.");
+                  console.warn("[Turnstile] Verification failed or network blocked.");
+                  setTurnstileFailed(true);
                 },
                 "expired-callback": () => {
                   setTurnstileToken("");
@@ -87,12 +92,14 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
 
       renderWidget();
       interval = setInterval(renderWidget, 500);
+      slowTimer = setTimeout(() => setTurnstileFailed(true), 10000);
     } else {
       setTurnstileToken("");
     }
 
     return () => {
       if (interval) clearInterval(interval);
+      if (slowTimer) clearTimeout(slowTimer);
     };
   }, [isGuestMode]);
 
@@ -516,7 +523,7 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
 
   const handleGuestSubmit = (e) => {
     e.preventDefault();
-    if (guestName.trim()) {
+    if (guestName.trim() && !isVerifyingGuest) {
       onGuestLogin(guestName.trim(), turnstileToken || "");
     }
   };
@@ -582,12 +589,18 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
               </div>
             )}
 
+            {isVerifyingGuest && turnstileFailed && (
+              <p className="text-amber-200 text-xs font-bold text-center">
+                Security check could not be completed. Turn off your ad blocker, refresh the page, or log in instead.
+              </p>
+            )}
+
             <button
               type="submit"
-              disabled={!guestName.trim() || loading}
+              disabled={!guestName.trim() || loading || isVerifyingGuest}
               className="btn-neon-primary rounded-xl py-2.5 sm:py-3.5 text-xs font-black uppercase tracking-wider mt-1 sm:mt-2 cursor-pointer flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <PlayCircle className="w-4.5 h-4.5" /> Join Arena
+              <PlayCircle className="w-4.5 h-4.5" /> {isVerifyingGuest ? "Verifying..." : "Join Arena"}
             </button>
 
             <div className="h-px bg-brand-border/40 my-1" />

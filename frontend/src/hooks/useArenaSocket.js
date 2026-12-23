@@ -65,6 +65,8 @@ export default function useArenaSocket() {
 
   const matchWinnerRef = useRef(null);
   const selfNameRef = useRef(selfName);
+  const screenRef = useRef(screen);
+  const guestRejectedRef = useRef(false);
 
   // Keep matchWinnerRef and selfNameRef synced to check inside listeners
   useEffect(() => {
@@ -74,6 +76,15 @@ export default function useArenaSocket() {
   useEffect(() => {
     selfNameRef.current = selfName;
   }, [selfName]);
+
+  useEffect(() => {
+    screenRef.current = screen;
+    // Guest left an offline mode after a rejected reconnect: retry, so connect_error returns them to AUTH
+    if (screen === "MENU" && guestRejectedRef.current) {
+      guestRejectedRef.current = false;
+      socket.connect();
+    }
+  }, [screen]);
 
   // Check auth status on mount
   useEffect(() => {
@@ -138,6 +149,37 @@ export default function useArenaSocket() {
     socket.on("disconnect", () => {
       setIsConnected(false);
       addLog("Disconnected from server. Reconnecting...", true);
+    });
+
+    socket.on("connect_error", (err) => {
+      const msg = err && typeof err.message === "string" ? err.message : "";
+      if (isGuestSession && msg.startsWith("Security verification failed")) {
+        // These modes work without the socket, so do not interrupt a running game
+        if (["SINGLEPLAYER", "DAILY_CHALLENGE", "CAREER_PUZZLE"].includes(screenRef.current)) {
+          guestRejectedRef.current = true;
+          return;
+        }
+        sessionStorage.removeItem("crossteam_clash_turnstile_token");
+        sessionStorage.removeItem("crossteam_clash_guest_name");
+        setIsConnected(false);
+        setIsGuestSession(false);
+        setIsSearching(false);
+        setIsSearchingRanked(false);
+        setIsCustomRoom(false);
+        setCustomRoomCode("");
+        setMatchWinner(null);
+        setRoundResult(null);
+        setGameState({ active: false, team1: null, team2: null });
+        setScreen("AUTH");
+        setToast({
+          message: "Please verify again to continue as a guest.",
+          type: "error",
+        });
+        setTimeout(() => {
+          setToast(null);
+        }, 5000);
+        socket.disconnect();
+      }
     });
 
     socket.on("playerIdentity", ({ name, socketId, isGuest, mmr, league }) => {
