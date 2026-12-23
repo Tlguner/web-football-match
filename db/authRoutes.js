@@ -8,6 +8,7 @@ const nodemailer = require("nodemailer");
 const { OAuth2Client } = require("google-auth-library");
 const db = require("./db");
 const { authenticateToken, JWT_SECRET } = require("./authMiddleware");
+const { DEFAULT_SPORT, parseSportOrRespond } = require("./sports");
 const rateLimit = require("express-rate-limit");
 
 const router = express.Router();
@@ -378,11 +379,17 @@ router.post("/register", authLimiter, async (req, res) => {
     const expiry = new Date(Date.now() + 2 * 60 * 1000); // 2 minutes validity
     const needsVerification = trimmedEmail ? 0 : 1;
 
-    // Insert user into database
-    await database.run(
-      "INSERT INTO users (username, password_hash, email, otp_code, otp_expires, is_verified) VALUES (?, ?, ?, ?, ?, ?)",
+    // Insert user into database and initialize default sport stats row
+    const insertedUser = await database.get(
+      "INSERT INTO users (username, password_hash, email, otp_code, otp_expires, is_verified) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
       [trimmedUsername, passwordHash, trimmedEmail || null, trimmedEmail ? otpCode : null, trimmedEmail ? expiry.toISOString() : null, needsVerification]
     );
+    if (insertedUser && insertedUser.id) {
+      await database.run(
+        "INSERT INTO user_sport_stats (user_id, sport) VALUES (?, ?) ON CONFLICT (user_id, sport) DO NOTHING",
+        [insertedUser.id, DEFAULT_SPORT]
+      );
+    }
 
     if (trimmedEmail) {
       logOtpDebug(trimmedUsername, trimmedEmail, otpCode, "REGISTRATION");
@@ -421,6 +428,9 @@ router.post("/register", authLimiter, async (req, res) => {
  */
 router.post("/login", authLimiter, async (req, res) => {
   try {
+    const sport = parseSportOrRespond(req.query.sport, res);
+    if (!sport) return;
+
     const { username, password } = req.body || {};
 
     const u = parseStringField(username, { required: true, maxLen: 255 });
@@ -476,19 +486,20 @@ router.post("/login", authLimiter, async (req, res) => {
 
     console.log(`[Auth] User logged in: ${user.username}`);
     
-    // Return user details (without password hash!).
+    // Return user details (without password hash!), merging per-sport stats from user_sport_stats.
     // Mobile clients request a Bearer token explicitly via X-Client-Type: mobile so Web remains strictly httpOnly-cookie only.
+    const stats = await db.getUserSportStats(database, user.id, sport);
     const isMobileClient = String(req.headers["x-client-type"] || "").toLowerCase() === "mobile";
     const responseBody = {
       id: user.id,
       username: user.username,
       avatar_url: user.avatar_url,
-      mmr: user.mmr,
-      league: user.league,
-      wins: user.wins,
-      losses: user.losses,
-      singleplayer_highscore: user.singleplayer_highscore || 0,
-      puzzle_best_streak: user.puzzle_best_streak || 0,
+      mmr: stats.mmr,
+      league: stats.league,
+      wins: stats.wins,
+      losses: stats.losses,
+      singleplayer_highscore: stats.singleplayer_highscore,
+      puzzle_best_streak: stats.puzzle_best_streak,
       is_admin: user.is_admin || 0,
       xp: user.xp || 0,
       level: user.level || 1,
@@ -522,9 +533,12 @@ router.post("/logout", (req, res) => {
  */
 router.get("/me", authenticateToken, async (req, res) => {
   try {
+    const sport = parseSportOrRespond(req.query.sport, res);
+    if (!sport) return;
+
     const database = await db.getDB();
     const user = await database.get(
-      "SELECT id, username, email, avatar_url, mmr, league, wins, losses, singleplayer_highscore, puzzle_best_streak, is_admin, xp, level, created_at FROM users WHERE id = ?",
+      "SELECT id, username, email, avatar_url, is_admin, xp, level, created_at FROM users WHERE id = ?",
       [req.user.id]
     );
 
@@ -532,7 +546,16 @@ router.get("/me", authenticateToken, async (req, res) => {
       return res.status(404).json({ message: "User profile not found." });
     }
 
-    return res.json(user);
+    const stats = await db.getUserSportStats(database, user.id, sport);
+    return res.json({
+      ...user,
+      mmr: stats.mmr,
+      league: stats.league,
+      wins: stats.wins,
+      losses: stats.losses,
+      singleplayer_highscore: stats.singleplayer_highscore,
+      puzzle_best_streak: stats.puzzle_best_streak,
+    });
   } catch (err) {
     console.error("Error fetching self profile:", err);
     return res.status(500).json({ message: "Server error loading profile." });
@@ -659,6 +682,9 @@ router.post("/reset-password", otpResetLimiter, async (req, res) => {
  */
 router.post("/google", authLimiter, async (req, res) => {
   try {
+    const sport = parseSportOrRespond(req.query.sport, res);
+    if (!sport) return;
+
     const { credential } = req.body || {};
 
     if (GOOGLE_AUDIENCES.length === 0 || !googleClient) {
@@ -715,8 +741,14 @@ router.post("/google", authLimiter, async (req, res) => {
         [username, passwordHash, email, picture]
       );
 
-      // Fetch the newly created user record
+      // Fetch the newly created user record and initialize default sport stats row
       user = await database.get("SELECT * FROM users WHERE LOWER(email) = ?", [email]);
+      if (user && user.id) {
+        await database.run(
+          "INSERT INTO user_sport_stats (user_id, sport) VALUES (?, ?) ON CONFLICT (user_id, sport) DO NOTHING",
+          [user.id, DEFAULT_SPORT]
+        );
+      }
       console.log(`[Google Auth] Created new Google OAuth profile for user: ${username} (${email})`);
     } else {
       console.log(`[Google Auth] User logged in via Google OAuth: ${user.username} (${email})`);
@@ -737,17 +769,18 @@ router.post("/google", authLimiter, async (req, res) => {
       maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days in ms
     });
 
+    const stats = await db.getUserSportStats(database, user.id, sport);
     const isMobileClient = String(req.headers["x-client-type"] || "").toLowerCase() === "mobile";
     const responseBody = {
       id: user.id,
       username: user.username,
       avatar_url: user.avatar_url,
-      mmr: user.mmr,
-      league: user.league,
-      wins: user.wins,
-      losses: user.losses,
-      singleplayer_highscore: user.singleplayer_highscore || 0,
-      puzzle_best_streak: user.puzzle_best_streak || 0,
+      mmr: stats.mmr,
+      league: stats.league,
+      wins: stats.wins,
+      losses: stats.losses,
+      singleplayer_highscore: stats.singleplayer_highscore,
+      puzzle_best_streak: stats.puzzle_best_streak,
       is_admin: user.is_admin || 0,
       xp: user.xp || 0,
       level: user.level || 1,
@@ -768,6 +801,9 @@ router.post("/google", authLimiter, async (req, res) => {
  */
 router.post("/apple", authLimiter, async (req, res) => {
   try {
+    const sport = parseSportOrRespond(req.query.sport, res);
+    if (!sport) return;
+
     const { identityToken, fullName } = req.body || {};
 
     if (typeof identityToken !== "string" || !identityToken.trim()) {
@@ -830,6 +866,12 @@ router.post("/apple", authLimiter, async (req, res) => {
       );
 
       user = await database.get("SELECT * FROM users WHERE apple_sub = ?", [appleSub]);
+      if (user && user.id) {
+        await database.run(
+          "INSERT INTO user_sport_stats (user_id, sport) VALUES (?, ?) ON CONFLICT (user_id, sport) DO NOTHING",
+          [user.id, DEFAULT_SPORT]
+        );
+      }
       console.log(`[Apple Auth] Created new Apple Sign-In profile for user: ${username}`);
     } else {
       console.log(`[Apple Auth] User logged in via Apple Sign-In: ${user.username}`);
@@ -848,18 +890,19 @@ router.post("/apple", authLimiter, async (req, res) => {
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
 
+    const stats = await db.getUserSportStats(database, user.id, sport);
     const isMobileClient = String(req.headers["x-client-type"] || "").toLowerCase() === "mobile";
     const responseBody = {
       id: user.id,
       username: user.username,
       email: user.email,
       avatar_url: user.avatar_url,
-      mmr: user.mmr,
-      league: user.league,
-      wins: user.wins,
-      losses: user.losses,
-      singleplayer_highscore: user.singleplayer_highscore || 0,
-      puzzle_best_streak: user.puzzle_best_streak || 0,
+      mmr: stats.mmr,
+      league: stats.league,
+      wins: stats.wins,
+      losses: stats.losses,
+      singleplayer_highscore: stats.singleplayer_highscore,
+      puzzle_best_streak: stats.puzzle_best_streak,
       is_admin: user.is_admin || 0,
       xp: user.xp || 0,
       level: user.level || 1,
@@ -874,29 +917,46 @@ router.post("/apple", authLimiter, async (req, res) => {
   }
 });
 
-// Simple in-memory cache variables for the leaderboard
-let cachedLeaderboard = null;
-let leaderboardCacheTime = 0;
-
 /**
  * GET /api/auth/leaderboard
- * Returns the top 10 registered players sorted by MMR descending.
- * Caches database queries for 30 seconds in memory to reduce server stress.
+ * Returns the top 10 registered players for the requested sport.
  */
 router.get("/leaderboard", async (req, res) => {
+  const sport = parseSportOrRespond(req.query.sport, res);
+  if (!sport) return;
+
   const type = req.query.type || "ranked"; // 'ranked' or 'singleplayer'
 
   try {
     const database = await db.getDB();
     if (type === "singleplayer") {
       const rows = await database.all(
-        "SELECT username, singleplayer_highscore, wins, losses FROM users ORDER BY singleplayer_highscore DESC LIMIT 10"
+        `SELECT u.username,
+                COALESCE(s.singleplayer_highscore, 0) AS singleplayer_highscore,
+                COALESCE(s.wins, 0) AS wins,
+                COALESCE(s.losses, 0) AS losses
+         FROM user_sport_stats s
+         JOIN users u ON u.id = s.user_id
+         WHERE s.sport = ?
+         ORDER BY s.singleplayer_highscore DESC, u.username ASC
+         LIMIT 10`,
+        [sport]
       );
       return res.json(rows);
     } else {
-      // Default: ranked MMR leaderboard
+      // Default: ranked MMR leaderboard for this sport
       const rows = await database.all(
-        "SELECT username, mmr, league, wins, losses FROM users ORDER BY mmr DESC LIMIT 10"
+        `SELECT u.username,
+                COALESCE(s.mmr, 1000) AS mmr,
+                COALESCE(s.league, 'Bronze V') AS league,
+                COALESCE(s.wins, 0) AS wins,
+                COALESCE(s.losses, 0) AS losses
+         FROM user_sport_stats s
+         JOIN users u ON u.id = s.user_id
+         WHERE s.sport = ?
+         ORDER BY s.mmr DESC, u.username ASC
+         LIMIT 10`,
+        [sport]
       );
       return res.json(rows);
     }
