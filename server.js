@@ -39,6 +39,12 @@ const authRoutes = require("./db/authRoutes");
 const gameRoutes = require("./db/gameRoutes");
 const analyticsRoutes = require("./db/analyticsRoutes");
 const { extractSocketToken, verifyTokenString } = require("./db/authMiddleware");
+const {
+  DEFAULT_SPORT,
+  getSport,
+  parseSport,
+  calculateDamageForSport,
+} = require("./db/sports");
 
 const app = express();
 app.set("trust proxy", 1);
@@ -187,9 +193,17 @@ app.use(express.static("public"));
 // Matchmaking and Room game states
 let playerCounter = 1;
 const players = {}; // socketId -> playerName
-let matchmakingQueue = []; // list of socketIds searching for a match
-let rankedQueue = []; // list of { socketId, joinedAt, mmr } searching for a ranked match
+const matchmakingQueues = {}; // sport -> list of socketIds searching for a quick match
+let rankedQueue = []; // list of { socketId, joinedAt, mmr, sport } searching for a ranked match
 const rooms = {}; // roomId -> roomState
+
+function getQuickQueue(sport) {
+  const key = sport || DEFAULT_SPORT;
+  if (!matchmakingQueues[key]) {
+    matchmakingQueues[key] = [];
+  }
+  return matchmakingQueues[key];
+}
 
 // Helper: League Ranks by MMR Rating thresholds
 function getLeagueByMMR(mmr) {
@@ -244,6 +258,17 @@ async function verifyTurnstile(token, ip) {
 
 // Socket.io Middleware to authenticate connection handshake (unified: Mobile Bearer/auth.token + Web cookie)
 io.use(async (socket, next) => {
+  const rawSport =
+    (socket.handshake.auth && socket.handshake.auth.sport) !== undefined
+      ? socket.handshake.auth.sport
+      : socket.handshake.query && socket.handshake.query.sport;
+
+  try {
+    socket.sport = parseSport(rawSport);
+  } catch {
+    return next(new Error("Unsupported sport."));
+  }
+
   const authNickname =
     (socket.handshake.auth && socket.handshake.auth.nickname) ||
     (socket.handshake.query && socket.handshake.query.nickname);
@@ -287,12 +312,6 @@ io.use(async (socket, next) => {
   }
 });
 
-// Initialize Database connection & runtime tables on start
-db.getDB()
-  .then(() => db.initRuntimeTables())
-  .then(() => console.log("Database & runtime tables initialized successfully."))
-  .catch((err) => console.error("Failed to initialize database:", err));
-
 // Helper for logging analytics events directly on the server
 async function logServerEvent(
   sessionId,
@@ -322,7 +341,7 @@ async function logServerEvent(
 // Background ranked matchmaking ticker (running every 3 seconds)
 setInterval(() => {
   matchRankedPlayers();
-}, 3000);
+}, 3000).unref();
 
 function matchRankedPlayers() {
   const matchedIndices = new Set();
@@ -357,6 +376,7 @@ function matchRankedPlayers() {
     for (let j = i + 1; j < rankedQueue.length; j++) {
       if (matchedIndices.has(j)) continue;
       const p2 = rankedQueue[j];
+      if (p1.sport !== p2.sport) continue;
       const socket2 = io.sockets.sockets.get(p2.socketId);
       if (!socket2) {
         matchedIndices.add(j);
@@ -382,7 +402,7 @@ function matchRankedPlayers() {
       matchedIndices.add(bestMatchIndex);
 
       const p2 = rankedQueue[bestMatchIndex];
-      createRankedRoom(p1.socketId, p2.socketId);
+      createRankedRoom(p1.socketId, p2.socketId, p1.sport);
     }
   }
 
@@ -401,7 +421,7 @@ function matchRankedPlayers() {
   });
 }
 
-function createRankedRoom(p1Id, p2Id) {
+function createRankedRoom(p1Id, p2Id, sport = DEFAULT_SPORT) {
   const socket1 = io.sockets.sockets.get(p1Id);
   const socket2 = io.sockets.sockets.get(p2Id);
 
@@ -416,6 +436,7 @@ function createRankedRoom(p1Id, p2Id) {
 
     rooms[roomId] = {
       id: roomId,
+      sport,
       player1Id: p1Id,
       player2Id: p2Id,
       isRanked: true, // Mark room as official Ranked match
@@ -510,26 +531,21 @@ io.on("connection", async (socket) => {
   // Use verified database username (or assigned Guest name) from handshake
   players[socket.id] = socket.username;
 
-  // Load fresh database stats if they are an authenticated registered user
+  // Load fresh per-sport stats from user_sport_stats if they are an authenticated registered user
   if (!socket.isGuest) {
     try {
       const database = await db.getDB();
-      const user = await database.get(
-        "SELECT mmr, league, wins, losses FROM users WHERE id = ?",
-        [socket.userId],
-      );
-      if (user) {
-        socket.mmr = user.mmr;
-        socket.league = user.league;
-        socket.wins = user.wins;
-        socket.losses = user.losses;
-      }
+      const stats = await db.getUserSportStats(database, socket.userId, socket.sport);
+      socket.mmr = stats.mmr;
+      socket.league = stats.league;
+      socket.wins = stats.wins;
+      socket.losses = stats.losses;
     } catch (err) {
       console.error("Error loading user credentials on connect:", err);
     }
   }
 
-  console.log(`${players[socket.id]} connected:`, socket.id);
+  console.log(`${players[socket.id]} connected (${socket.sport}):`, socket.id);
 
   // Send player identity and active server status
   socket.emit("playerIdentity", {
@@ -538,15 +554,16 @@ io.on("connection", async (socket) => {
     isGuest: socket.isGuest,
     mmr: socket.mmr || 1000,
     league: socket.league || "Bronze V",
+    sport: socket.sport,
   });
 
   // Broadcast global player count update to all menu clients
   broadcastGlobalPlayers();
 
-  // Send player and team databases for client autocomplete
+  // Send player and team databases for client autocomplete (strictly filtered by socket.sport)
   try {
-    const allPlayers = await db.getAllPlayerNames();
-    const allTeams = await db.getAllTeamNames();
+    const allPlayers = await db.getAllPlayerNames(socket.sport);
+    const allTeams = await db.getAllTeamNames(socket.sport);
     socket.emit("allPlayers", allPlayers);
     socket.emit("allTeams", allTeams);
   } catch (err) {
@@ -595,16 +612,17 @@ io.on("connection", async (socket) => {
   // --- Matchmaking Queue Sockets ---
 
   socket.on("joinQuickMatch", () => {
+    const queue = getQuickQueue(socket.sport);
     // Avoid double queueing
-    if (matchmakingQueue.includes(socket.id) || socket.activeRoom) return;
+    if (queue.includes(socket.id) || socket.activeRoom) return;
 
-    matchmakingQueue.push(socket.id);
-    console.log(`Queue: ${players[socket.id]} joined the quick match queue.`);
+    queue.push(socket.id);
+    console.log(`Queue [${socket.sport}]: ${players[socket.id]} joined the quick match queue.`);
 
-    // If we have 2 players in the queue, match them!
-    if (matchmakingQueue.length >= 2) {
-      const p1Id = matchmakingQueue.shift();
-      const p2Id = matchmakingQueue.shift();
+    // If we have 2 players in the same sport queue, match them!
+    if (queue.length >= 2) {
+      const p1Id = queue.shift();
+      const p2Id = queue.shift();
 
       const socket1 = io.sockets.sockets.get(p1Id);
       const socket2 = io.sockets.sockets.get(p2Id);
@@ -629,6 +647,7 @@ io.on("connection", async (socket) => {
 
         rooms[roomId] = {
           id: roomId,
+          sport: socket.sport,
           player1Id: p1Id,
           player2Id: p2Id,
           players: {
@@ -658,7 +677,7 @@ io.on("connection", async (socket) => {
 
         const room = rooms[roomId];
         console.log(
-          `Arena formed: ${room.players[p1Id]} vs ${room.players[p2Id]} in ${roomId}`,
+          `Arena formed [${room.sport}]: ${room.players[p1Id]} vs ${room.players[p2Id]} in ${roomId}`,
         );
 
         logServerEvent(
@@ -666,14 +685,14 @@ io.on("connection", async (socket) => {
           socket1.userId,
           socket1.username,
           "MULTIPLAYER_MATCH",
-          { match_type: "casual", role: "player1", room_id: roomId },
+          { match_type: "casual", sport: room.sport, role: "player1", room_id: roomId },
         );
         logServerEvent(
           socket2.sessionId,
           socket2.userId,
           socket2.username,
           "MULTIPLAYER_MATCH",
-          { match_type: "casual", role: "player2", room_id: roomId },
+          { match_type: "casual", sport: room.sport, role: "player2", room_id: roomId },
         );
 
         // Emit matchFound to both clients
@@ -689,16 +708,16 @@ io.on("connection", async (socket) => {
         startLobbyTimer(room);
       } else {
         // Re-queue active socket if other socket was stale
-        if (socket1) matchmakingQueue.push(p1Id);
-        if (socket2) matchmakingQueue.push(p2Id);
+        if (socket1) queue.push(p1Id);
+        if (socket2) queue.push(p2Id);
       }
     } else {
       // No match yet — set a timeout to pair with a Bot after 30 seconds of queueing
       if (socket.matchmakingTimeout) clearTimeout(socket.matchmakingTimeout);
       socket.matchmakingTimeout = setTimeout(() => {
-        // Double check they are still in matchmakingQueue
-        if (matchmakingQueue.includes(socket.id)) {
-          matchmakingQueue = matchmakingQueue.filter((id) => id !== socket.id);
+        const sportQueue = getQuickQueue(socket.sport);
+        if (sportQueue.includes(socket.id)) {
+          matchmakingQueues[socket.sport] = sportQueue.filter((id) => id !== socket.id);
           startBotMatch(socket, "casual");
         }
       }, 30000);
@@ -710,8 +729,9 @@ io.on("connection", async (socket) => {
       clearTimeout(socket.matchmakingTimeout);
       socket.matchmakingTimeout = null;
     }
-    matchmakingQueue = matchmakingQueue.filter((id) => id !== socket.id);
-    console.log(`Queue: ${players[socket.id]} left the queue.`);
+    const queue = getQuickQueue(socket.sport);
+    matchmakingQueues[socket.sport] = queue.filter((id) => id !== socket.id);
+    console.log(`Queue [${socket.sport}]: ${players[socket.id]} left the queue.`);
   });
 
   // --- Ranked Matchmaking Sockets ---
@@ -733,9 +753,10 @@ io.on("connection", async (socket) => {
       socketId: socket.id,
       joinedAt: Date.now(),
       mmr: socket.mmr || 1000,
+      sport: socket.sport,
     });
     console.log(
-      `[Ranked] Queue: ${players[socket.id]} (${socket.mmr || 1000} MMR) joined ranked matchmaking.`,
+      `[Ranked/${socket.sport}] Queue: ${players[socket.id]} (${socket.mmr || 1000} MMR) joined ranked matchmaking.`,
     );
     socket.emit("rankedMatchmakingStarted");
   });
@@ -774,6 +795,7 @@ io.on("connection", async (socket) => {
 
       rooms[roomId] = {
         id: roomId,
+        sport: socket.sport,
         roomCode: roomCode,
         player1Id: socket.id,
         player2Id: null,
@@ -827,7 +849,7 @@ io.on("connection", async (socket) => {
 
     const code = roomCode.trim().toUpperCase();
     const customRoom = Object.values(rooms).find(
-      (r) => r.isCustom && r.roomCode === code,
+      (r) => r.isCustom && r.roomCode === code && r.sport === socket.sport,
     );
 
     if (!customRoom) {
@@ -933,7 +955,9 @@ io.on("connection", async (socket) => {
       room.pendingTeams.length < 2 &&
       !alreadySubmitted
     ) {
-      // Region Filter validation for Custom Rooms
+      // Region / Conference Filter validation for Custom Rooms (driven strictly by sport config)
+      const roomSport = room.sport || DEFAULT_SPORT;
+      const sportCfg = getSport(roomSport);
       if (room.isCustom && room.regionFilter) {
         const filters = Array.isArray(room.regionFilter)
           ? room.regionFilter
@@ -946,47 +970,29 @@ io.on("connection", async (socket) => {
               .getDB()
               .then((d) =>
                 d.get(
-                  "SELECT league FROM teams WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) OR LOWER(TRIM(display_name)) = LOWER(TRIM(?))",
-                  [team, team],
+                  "SELECT league FROM teams WHERE sport = ? AND (LOWER(TRIM(name)) = LOWER(TRIM(?)) OR LOWER(TRIM(COALESCE(display_name, ''))) = LOWER(TRIM(?)))",
+                  [roomSport, team, team],
                 ),
               );
             if (teamObj) {
               const league = teamObj.league;
-              let isAllowed = false;
               const allowedLeagues = [];
+              const regionGroups = sportCfg.regionGroups || {};
+              const regionLabels = sportCfg.regionLabels || {};
 
               filters.forEach((f) => {
-                if (f === "europe") {
-                  allowedLeagues.push(
-                    "English Premier League",
-                    "Spanish La Liga",
-                    "Italian Serie A",
-                    "German Bundesliga",
-                    "French Ligue 1",
-                    "Dutch Eredivisie",
-                    "Portuguese Primeira Liga",
-                    "Turkish Süper Lig",
-                  );
-                } else if (f === "asia") {
-                  allowedLeagues.push("Saudi Pro League");
-                } else if (f === "americas") {
-                  allowedLeagues.push("Major League Soccer (MLS)");
+                if (Array.isArray(regionGroups[f])) {
+                  allowedLeagues.push(...regionGroups[f]);
                 } else {
-                  // Direct match for individual custom league selection
                   allowedLeagues.push(f);
                 }
               });
 
-              isAllowed = allowedLeagues.includes(league);
+              const isAllowed = allowedLeagues.includes(league);
 
               if (!isAllowed) {
                 const regionNames = filters
-                  .map((f) => {
-                    if (f === "europe") return "Europe";
-                    if (f === "asia") return "Asia & Middle East";
-                    if (f === "americas") return "Americas (MLS)";
-                    return f;
-                  })
+                  .map((f) => regionLabels[f] || f)
                   .join(", ");
 
                 socket.emit(
@@ -1039,19 +1045,16 @@ io.on("connection", async (socket) => {
         }
 
         try {
-          const matches = await db.getMatchingPlayers(team1, team2);
+          const matches = await db.getMatchingPlayers(team1, team2, roomSport);
 
           let filteredMatches = matches;
-          if (room.isCustom && room.difficulty) {
-            if (room.difficulty === "famous") {
-              filteredMatches = matches.filter(
-                (p) => (p.market_value || 0) >= 10000000,
-              );
-            } else if (room.difficulty === "elite") {
-              filteredMatches = matches.filter(
-                (p) => (p.market_value || 0) >= 30000000,
-              );
-            }
+          const scoreCol = sportCfg.scoreColumn;
+          const thresholds = sportCfg.customDifficultyThresholds || {};
+          if (room.isCustom && room.difficulty && typeof thresholds[room.difficulty] === "number") {
+            const minThreshold = thresholds[room.difficulty];
+            filteredMatches = matches.filter(
+              (p) => (Number(p[scoreCol]) || 0) >= minThreshold,
+            );
           }
 
           if (filteredMatches.length === 0) {
@@ -1106,27 +1109,6 @@ io.on("connection", async (socket) => {
     }
   });
 
-  /**
-   * Calculates dynamic HP damage based on the player's peak market value in EUR.
-   * Returns both the damage points and the name/difficulty tier of the player.
-   */
-  function calculateDynamicDamage(marketValue) {
-    const mv = marketValue || 0;
-    if (mv >= 80000000) {
-      return { damage: 400, tier: "Elite / Superstar" };
-    } else if (mv >= 40000000) {
-      return { damage: 600, tier: "Star" };
-    } else if (mv >= 20000000) {
-      return { damage: 800, tier: "Known / Established" };
-    } else if (mv >= 10000000) {
-      return { damage: 1000, tier: "Standard" };
-    } else if (mv >= 3000000) {
-      return { damage: 1200, tier: "Difficult" };
-    } else {
-      return { damage: 1500, tier: "Obscure / Hard" };
-    }
-  }
-
   socket.on("submitGuess", async (guess) => {
     if (!socket.activeRoom || !rooms[socket.activeRoom]) return;
     const room = rooms[socket.activeRoom];
@@ -1173,10 +1155,12 @@ io.on("connection", async (socket) => {
       if (room.gameMode === "survival") {
         const loserId =
           room.player1Id === socket.id ? room.player2Id : room.player1Id;
-        const playerMarketValue = correctPlayerDetails
-          ? correctPlayerDetails.market_value || 0
+        const roomSport = room.sport || DEFAULT_SPORT;
+        const sportCfg = getSport(roomSport);
+        const playerScoreVal = correctPlayerDetails
+          ? Number(correctPlayerDetails[sportCfg.scoreColumn]) || 0
           : 0;
-        const dynamicRes = calculateDynamicDamage(playerMarketValue);
+        const dynamicRes = calculateDamageForSport(roomSport, playerScoreVal);
 
         // Scale damage proportionally to starting HP (relative to 5000 HP baseline)
         const scaleFactor = (room.startingHP || 5000) / 5000;
@@ -1372,8 +1356,17 @@ io.on("connection", async (socket) => {
   socket.on("disconnect", () => {
     console.log(`${players[socket.id]} disconnected:`, socket.id);
 
-    // Remove from matchmaking queues
-    matchmakingQueue = matchmakingQueue.filter((id) => id !== socket.id);
+    if (socket.matchmakingTimeout) {
+      clearTimeout(socket.matchmakingTimeout);
+      socket.matchmakingTimeout = null;
+    }
+
+    // Remove from sport matchmaking queues
+    if (socket.sport && matchmakingQueues[socket.sport]) {
+      matchmakingQueues[socket.sport] = matchmakingQueues[socket.sport].filter(
+        (id) => id !== socket.id,
+      );
+    }
     rankedQueue = rankedQueue.filter((p) => p.socketId !== socket.id);
 
     // Remove from active room if inside one
@@ -1750,17 +1743,23 @@ async function handleMatchEnd(room, winnerSocket) {
 
   try {
     const database = await db.getDB();
+    const roomSport = room.sport || DEFAULT_SPORT;
 
-    // 1. Update Winner (if registered and not a bot)
+    // 1. Update Winner (if registered and not a bot) exclusively in user_sport_stats
     if (!isWinnerBot && winnerSocket && !winnerSocket.isGuest) {
-      const currentMMR = winnerSocket.mmr || 1000;
-      const newMMR = currentMMR + 25;
+      const currentStats = await db.getUserSportStats(database, winnerSocket.userId, roomSport);
+      const newMMR = currentStats.mmr + 25;
       const newLeague = getLeagueByMMR(newMMR);
-      const newWins = (winnerSocket.wins || 0) + 1;
+      const newWins = currentStats.wins + 1;
 
       await database.run(
-        "UPDATE users SET mmr = ?, league = ?, wins = ? WHERE id = ?",
-        [newMMR, newLeague, newWins, winnerSocket.userId],
+        `INSERT INTO user_sport_stats (user_id, sport, mmr, league, wins, losses)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT (user_id, sport) DO UPDATE
+         SET mmr = EXCLUDED.mmr,
+             league = EXCLUDED.league,
+             wins = EXCLUDED.wins`,
+        [winnerSocket.userId, roomSport, newMMR, newLeague, newWins, currentStats.losses],
       );
 
       winnerSocket.mmr = newMMR;
@@ -1773,20 +1772,25 @@ async function handleMatchEnd(room, winnerSocket) {
         newLeague,
       };
       console.log(
-        `[Ranked] Winner ${winnerSocket.username} updated to ${newMMR} MMR (${newLeague})`,
+        `[Ranked/${roomSport}] Winner ${winnerSocket.username} updated to ${newMMR} MMR (${newLeague})`,
       );
     }
 
-    // 2. Update Loser (if registered and not a bot)
+    // 2. Update Loser (if registered and not a bot) exclusively in user_sport_stats
     if (!isLoserBot && loserSocket && !loserSocket.isGuest) {
-      const currentMMR = loserSocket.mmr || 1000;
-      const newMMR = Math.max(100, currentMMR - 15); // Minimum floor of 100 MMR
+      const currentStats = await db.getUserSportStats(database, loserSocket.userId, roomSport);
+      const newMMR = Math.max(100, currentStats.mmr - 15); // Minimum floor of 100 MMR
       const newLeague = getLeagueByMMR(newMMR);
-      const newLosses = (loserSocket.losses || 0) + 1;
+      const newLosses = currentStats.losses + 1;
 
       await database.run(
-        "UPDATE users SET mmr = ?, league = ?, losses = ? WHERE id = ?",
-        [newMMR, newLeague, newLosses, loserSocket.userId],
+        `INSERT INTO user_sport_stats (user_id, sport, mmr, league, wins, losses)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT (user_id, sport) DO UPDATE
+         SET mmr = EXCLUDED.mmr,
+             league = EXCLUDED.league,
+             losses = EXCLUDED.losses`,
+        [loserSocket.userId, roomSport, newMMR, newLeague, currentStats.wins, newLosses],
       );
 
       loserSocket.mmr = newMMR;
@@ -1799,7 +1803,7 @@ async function handleMatchEnd(room, winnerSocket) {
         newLeague,
       };
       console.log(
-        `[Ranked] Loser ${loserSocket.username} updated to ${newMMR} MMR (${newLeague})`,
+        `[Ranked/${roomSport}] Loser ${loserSocket.username} updated to ${newMMR} MMR (${newLeague})`,
       );
     }
   } catch (err) {
@@ -1809,36 +1813,13 @@ async function handleMatchEnd(room, winnerSocket) {
   return { winnerUpdates, loserUpdates };
 }
 
-const BOT_NAMES = [
-  "Bot Guardiola",
-  "Bot Ancelotti",
-  "Bot Klopp",
-  "Bot Mourinho",
-  "Bot Zidane",
-  "Bot Arteta",
-  "Bot Inzaghi",
-];
-const BOT_TEAMS = [
-  "Real Madrid",
-  "Barcelona",
-  "Manchester United Football Club",
-  "Manchester City Football Club",
-  "Liverpool",
-  "Chelsea",
-  "Arsenal",
-  "Bayern Munich",
-  "Borussia Dortmund",
-  "Juventus",
-  "AC Milan",
-  "Football Club Internazionale Milano S.p.A.",
-  "Paris Saint-Germain Football Club",
-  "Club Atlético de Madrid S.A.D.",
-];
-
 function startBotMatch(socket, type) {
   if (socket.activeRoom) return;
 
-  const botName = BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)];
+  const sport = socket.sport || DEFAULT_SPORT;
+  const sportCfg = getSport(sport);
+  const botNames = sportCfg.botNames && sportCfg.botNames.length > 0 ? sportCfg.botNames : ["Bot Coach"];
+  const botName = botNames[Math.floor(Math.random() * botNames.length)];
   const botId = `bot_${Math.random().toString(36).substring(2, 9)}`;
   const roomId = `room_bot_${Math.random().toString(36).substring(2, 9)}`;
 
@@ -1847,6 +1828,7 @@ function startBotMatch(socket, type) {
 
   rooms[roomId] = {
     id: roomId,
+    sport,
     player1Id: socket.id,
     player2Id: botId,
     isBotMatch: true,
@@ -1907,43 +1889,57 @@ function startBotMatch(socket, type) {
   startLobbyTimer(room);
 }
 
-function cleanTeamSearchParam(str) {
-  if (!str) return '';
-  return str
-    .toLowerCase()
-    .replace(/ç/g, 'c')
-    .replace(/ğ/g, 'g')
-    .replace(/ı/g, 'i')
-    .replace(/ö/g, 'o')
-    .replace(/ş/g, 's')
-    .replace(/ü/g, 'u')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
 async function triggerBotTeamSelection(room, userTeam) {
   setTimeout(async () => {
     if (!rooms[room.id]) return; // Room collapsed
 
-    const cleanUserTeam = cleanTeamSearchParam(userTeam);
-    let botTeam = BOT_TEAMS[Math.floor(Math.random() * BOT_TEAMS.length)];
+    const roomSport = room.sport || DEFAULT_SPORT;
+    const sportCfg = getSport(roomSport);
+    const botTeams = sportCfg.botTeams || [];
+    const cleanUserTeam = db.cleanTeamSearchParam(userTeam);
+    let botTeam = botTeams.length > 0 ? botTeams[Math.floor(Math.random() * botTeams.length)] : userTeam;
     try {
       const database = await db.getDB();
-      const potentialTeams = await database.all(
-        `
-        SELECT DISTINCT t2.name
-        FROM player_teams pt1
-        JOIN player_teams pt2 ON pt1.player_id = pt2.player_id
-        JOIN teams t1 ON pt1.team_id = t1.id
-        JOIN teams t2 ON pt2.team_id = t2.id
-        WHERE (
-          REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LOWER(t1.name), 'ç', 'c'), 'ğ', 'g'), 'ı', 'i'), 'ö', 'o'), 'ş', 's'), 'ü', 'u'), 'ı', 'i') LIKE '%' || ? || '%' OR
-          REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LOWER(t1.display_name), 'ç', 'c'), 'ğ', 'g'), 'ı', 'i'), 'ö', 'o'), 'ş', 's'), 'ü', 'u'), 'ı', 'i') LIKE '%' || ? || '%'
-        ) AND t2.id != t1.id
-        LIMIT 15
-      `,
-        [cleanUserTeam, cleanUserTeam],
-      );
+      let potentialTeams;
+      if (sportCfg.teamMatch === "exact") {
+        potentialTeams = await database.all(
+          `SELECT DISTINCT COALESCE(t2.display_name, t2.name) AS name
+           FROM player_teams pt1
+           JOIN players p ON pt1.player_id = p.id
+           JOIN player_teams pt2 ON pt1.player_id = pt2.player_id
+           JOIN teams t1 ON pt1.team_id = t1.id
+           JOIN teams t2 ON pt2.team_id = t2.id
+           WHERE p.sport = ?
+             AND t1.sport = ?
+             AND t2.sport = ?
+             AND (
+               unaccent(lower(trim(t1.name))) = ? OR
+               unaccent(lower(trim(COALESCE(t1.display_name, '')))) = ?
+             )
+             AND t2.id != t1.id
+           LIMIT 15`,
+          [roomSport, roomSport, roomSport, cleanUserTeam, cleanUserTeam],
+        );
+      } else {
+        potentialTeams = await database.all(
+          `SELECT DISTINCT t2.name
+           FROM player_teams pt1
+           JOIN players p ON pt1.player_id = p.id
+           JOIN player_teams pt2 ON pt1.player_id = pt2.player_id
+           JOIN teams t1 ON pt1.team_id = t1.id
+           JOIN teams t2 ON pt2.team_id = t2.id
+           WHERE p.sport = ?
+             AND t1.sport = ?
+             AND t2.sport = ?
+             AND (
+               unaccent(lower(t1.name)) LIKE '%' || ? || '%' OR
+               unaccent(lower(COALESCE(t1.display_name, ''))) LIKE '%' || ? || '%'
+             )
+             AND t2.id != t1.id
+           LIMIT 15`,
+          [roomSport, roomSport, roomSport, cleanUserTeam, cleanUserTeam],
+        );
+      }
 
       if (potentialTeams && potentialTeams.length > 0) {
         botTeam =
@@ -1973,7 +1969,7 @@ async function triggerBotTeamSelection(room, userTeam) {
 
 async function startBotRound(room, team1, team2) {
   try {
-    const matches = await db.getMatchingPlayers(team1, team2);
+    const matches = await db.getMatchingPlayers(team1, team2, room.sport || DEFAULT_SPORT);
     if (matches.length === 0) {
       io.to(room.id).emit("noMatchingPlayers", { team1, team2 });
       io.to(room.id).emit("chatMessage", {
@@ -2191,9 +2187,34 @@ if (process.env.NODE_ENV === "production" && !process.env.TURNSTILE_SECRET_KEY) 
   console.error("[Config Warning] TURNSTILE_SECRET_KEY is not set in production. Guest WebSocket connections will be blocked (fail-closed).");
 }
 
-// Start HTTP server
+// Start HTTP server ONLY after database & runtime migrations succeed
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => {
-  console.log(`Server listening on http://localhost:${PORT}`);
-});
+
+async function startServer({ port = PORT, warmup = true } = {}) {
+  await db.getDB();
+  await db.initRuntimeTables();
+  console.log("Database & runtime tables initialized successfully.");
+
+  if (warmup) {
+    gameRoutes.warmupQuestionPools();
+  }
+
+  return new Promise((resolve) => {
+    server.listen(port, () => {
+      const addr = server.address();
+      const listeningPort = typeof addr === "object" && addr ? addr.port : port;
+      console.log(`Server listening on http://localhost:${listeningPort}`);
+      resolve(server);
+    });
+  });
+}
+
+if (require.main === module) {
+  startServer().catch((err) => {
+    console.error("Failed to initialize database:", err);
+    process.exit(1);
+  });
+}
+
+module.exports = { app, server, io, startServer };
 

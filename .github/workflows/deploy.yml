@@ -10,6 +10,20 @@ jobs:
   build-and-test:
     name: Build & Test Validation
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: crossteam_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -24,6 +38,10 @@ jobs:
         run: npm ci --omit=dev
 
       - name: Run Security & API Tests
+        env:
+          DATABASE_URL: postgresql://postgres:ci_password@localhost:5432/crossteam_test
+          DATABASE_SSL: disable
+          NODE_ENV: test
         run: npm test
 
   docker-build:
