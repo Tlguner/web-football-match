@@ -1,3 +1,16 @@
+import { getActiveSportConfig } from "../config/sport";
+
+/**
+ * Pure helper: computes fame score deduction for autocomplete ranking using sport config.
+ */
+export function calculateFameBonus(item, sportConfig = getActiveSportConfig()) {
+  if (!item || typeof item !== "object") return 0;
+  if (sportConfig && typeof sportConfig.fameBonus === "function") {
+    return sportConfig.fameBonus(item);
+  }
+  return 0;
+}
+
 /**
  * Calculate Levenshtein distance between two strings to measure edit distance.
  */
@@ -32,7 +45,7 @@ export function levenshteinDistance(a, b) {
  * @param {number} maxResults Limit number of matches returned
  * @returns {string[]} Sorted array of matching elements
  */
-export function fuzzySearch(query, dataList, maxResults = 8) {
+export function fuzzySearch(query, dataList, maxResults = 8, sportConfig = getActiveSportConfig()) {
   const val = query.trim().toLowerCase();
   if (!val) return [];
 
@@ -42,7 +55,6 @@ export function fuzzySearch(query, dataList, maxResults = 8) {
   const scoredMatches = dataList.map(item => {
     const name = isObjectList ? item.name : item;
     const nameLower = name.toLowerCase();
-    const marketValue = isObjectList ? (item.market_value || 0) : 0;
     
     let score = 999;
     
@@ -64,11 +76,9 @@ export function fuzzySearch(query, dataList, maxResults = 8) {
       score = minDistance + 1; // offset by 1 to make substring search always better
     }
 
-    // Market value score bonus: deduct up to 0.7 score for elite famous players (e.g. 100M+)
-    // This allows "Cristiano Ronaldo" (includes match, base score 0.5) to get e.g. 0.5 - 0.6 = -0.1
-    // which puts him above an obscure "Ronaldo Cabrais" (starts with match, base score 0) with 0 bonus.
-    const mvBonus = Math.min(0.7, (marketValue / 100000000) * 0.7);
-    score -= mvBonus;
+    // Sport-configured fame bonus: deducts up to 0.7 score for famous players
+    const fameBonus = isObjectList ? calculateFameBonus(item, sportConfig) : 0;
+    score -= fameBonus;
 
     return { item, name, score };
   });

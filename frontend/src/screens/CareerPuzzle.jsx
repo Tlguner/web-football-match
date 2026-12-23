@@ -16,8 +16,10 @@ import {
 } from "lucide-react";
 import { logEvent } from "../utils/analytics";
 import { playCorrect, playWrong, playTimeout, playLevelUp } from "../utils/sounds";
+import { getActiveSportConfig, withSport, sportKey } from "../config/sport";
 
 export default function CareerPuzzle({ user, isGuestSession, selfName, setUser, onBack }) {
+  const sportCfg = getActiveSportConfig();
   const [gameStatus, setGameStatus] = useState("LOADING"); // 'LOADING', 'PLAYING', 'ERROR'
   const [question, setQuestion] = useState(null);
   const [timerSeconds, setTimerSeconds] = useState(30);
@@ -27,7 +29,7 @@ export default function CareerPuzzle({ user, isGuestSession, selfName, setUser, 
   const [streak, setStreak] = useState(0);
   const getPuzzleStorageKey = () => {
     const name = selfName || "anonymous_guest";
-    return `crossteam_clash_puzzle_best_streak_guest_${name}`;
+    return sportKey(`crossteam_clash_puzzle_best_streak_guest_${name}`);
   };
 
   const [bestStreak, setBestStreak] = useState(() => {
@@ -35,7 +37,7 @@ export default function CareerPuzzle({ user, isGuestSession, selfName, setUser, 
       return user.puzzle_best_streak;
     }
     const name = selfName || "anonymous_guest";
-    const saved = localStorage.getItem(`crossteam_clash_puzzle_best_streak_guest_${name}`);
+    const saved = localStorage.getItem(sportKey(`crossteam_clash_puzzle_best_streak_guest_${name}`));
     return saved ? parseInt(saved, 10) || 0 : 0;
   });
   const [puzzleXPResult, setPuzzleXPResult] = useState(null); // { xpAwarded, oldXP, newXP, oldLevel, newLevel, leveledUp }
@@ -66,7 +68,7 @@ export default function CareerPuzzle({ user, isGuestSession, selfName, setUser, 
 
     try {
       const sessionParam = sessionIdRef.current ? `?sessionId=${encodeURIComponent(sessionIdRef.current)}` : "";
-      const response = await fetch(`/api/game/puzzle/question${sessionParam}`);
+      const response = await fetch(withSport(`/api/game/puzzle/question${sessionParam}`));
       if (!activeRef.current) return;
 
       if (response.ok) {
@@ -329,12 +331,12 @@ export default function CareerPuzzle({ user, isGuestSession, selfName, setUser, 
         <div className="flex flex-col gap-6 items-center">
           {/* Player info card */}
           <div className="w-full glass-panel p-6 rounded-3xl border border-brand-primary/20 bg-gradient-to-b from-brand-primary/5 to-transparent text-center flex flex-col items-center gap-1.5 relative overflow-hidden">
-            <span className="text-[10px] font-black text-brand-primary tracking-widest uppercase">GUESS THE MISSING CLUB FOR:</span>
+            <span className="text-[10px] font-black text-brand-primary tracking-widest uppercase">{sportCfg.careerPuzzle.guessHeader}</span>
             <h1 className="text-3xl font-black text-brand-light tracking-wide uppercase px-2">
               {question.playerName}
             </h1>
             <span className="text-[10px] text-brand-textMuted uppercase tracking-widest font-black">
-              {question.playerPosition || "—"} | {question.playerCountry || "—"}
+              {[question.playerPosition, question.playerCountry].filter(Boolean).join(" | ") || "—"}
             </span>
           </div>
 
@@ -372,7 +374,7 @@ export default function CareerPuzzle({ user, isGuestSession, selfName, setUser, 
                             </span>
                           </>
                         ) : (
-                          "❓ Which Club?"
+                          sportCfg.careerPuzzle.hiddenNodeLabel
                         )}
                       </div>
                     ) : (
@@ -548,19 +550,19 @@ export default function CareerPuzzle({ user, isGuestSession, selfName, setUser, 
               <div className="flex items-start gap-3 bg-white/5 rounded-xl p-3 border border-white/10">
                 <span className="w-6 h-6 flex-shrink-0 bg-emerald-500/20 text-emerald-400 rounded-full flex items-center justify-center text-xs font-black">1</span>
                 <p className="text-xs text-brand-textMuted leading-relaxed">
-                  You are shown a professional footballer's chronological transfer history timeline.
+                  {sportCfg.careerPuzzle.rule1}
                 </p>
               </div>
               <div className="flex items-start gap-3 bg-white/5 rounded-xl p-3 border border-white/10">
                 <span className="w-6 h-6 flex-shrink-0 bg-emerald-500/20 text-emerald-400 rounded-full flex items-center justify-center text-xs font-black">2</span>
                 <p className="text-xs text-brand-textMuted leading-relaxed">
-                  One of the clubs in this timeline is hidden under the <span className="text-brand-secondary font-extrabold">❓ Which Club?</span> node.
+                  {sportCfg.careerPuzzle.rule2Prefix}<span className="text-brand-secondary font-extrabold">{sportCfg.careerPuzzle.rule2Highlight}</span>{sportCfg.careerPuzzle.rule2Suffix}
                 </p>
               </div>
               <div className="flex items-start gap-3 bg-white/5 rounded-xl p-3 border border-white/10">
                 <span className="w-6 h-6 flex-shrink-0 bg-emerald-500/20 text-emerald-400 rounded-full flex items-center justify-center text-xs font-black">3</span>
                 <p className="text-xs text-brand-textMuted leading-relaxed">
-                  Look at the player's info card, analyze their career path leagues, and select the correct option to build your streak and earn XP!
+                  {sportCfg.careerPuzzle.rule3}
                 </p>
               </div>
             </div>

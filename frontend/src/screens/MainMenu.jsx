@@ -19,16 +19,8 @@ import {
   X
 } from "lucide-react";
 import CustomLobbyWaiting from "../components/arena/CustomLobbyWaiting";
-
-// Curated Daily Football Quotes
-const FOOTBALL_QUOTES = [
-  { text: "You have to fight to reach your dream. You have to sacrifice and work hard for it.", author: "Lionel Messi" },
-  { text: "Your love makes me strong, your hate makes me unstoppable.", author: "Cristiano Ronaldo" },
-  { text: "I once cried because I had no shoes to play soccer, but one day I met a man who had no feet.", author: "Zinedine Zidane" },
-  { text: "To win you have to score one more goal than your opponent.", author: "Johan Cruyff" },
-  { text: "I don't believe in luck. I believe in hard work.", author: "Kevin De Bruyne" },
-  { text: "The more difficult the victory, the greater the happiness in winning.", author: "Pelé" },
-];
+import SportSelector from "../components/SportSelector";
+import { getActiveSportConfig, sportKey } from "../config/sport";
 
 // Helper: Initials calculation
 const getInitials = (name) => {
@@ -95,12 +87,14 @@ export default function MainMenu({
   const [customTimeLimit, setCustomTimeLimit] = useState(30); // 15, 30, 60
   const [customTargetScore, setCustomTargetScore] = useState(3); // 1, 3, 5
   const [customStartingHP, setCustomStartingHP] = useState(5000); // 2000, 5000, 10000
+  const sportCfg = getActiveSportConfig();
+  const quotes = sportCfg.hero.quotes;
   const [joinCodeInput, setJoinCodeInput] = useState("");
   const [copied, setCopied] = useState(false);
-  const [dailyQuote, setDailyQuote] = useState(FOOTBALL_QUOTES[0]);
+  const [dailyQuote, setDailyQuote] = useState(quotes[0]);
 
   useEffect(() => {
-    const randomQuote = FOOTBALL_QUOTES[Math.floor(Math.random() * FOOTBALL_QUOTES.length)];
+    const randomQuote = quotes[Math.floor(Math.random() * quotes.length)];
     setDailyQuote(randomQuote);
   }, []);
 
@@ -158,10 +152,10 @@ export default function MainMenu({
     const name = selfName || "anonymous_guest";
     const difficulties = ["easy", "medium", "hard", "famous", "elite"];
     const scores = difficulties.map(diff => {
-      const val = localStorage.getItem(`crossteam_clash_singleplayer_highscore_${diff}_guest_${name}`);
+      const val = localStorage.getItem(sportKey(`crossteam_clash_singleplayer_highscore_${diff}_guest_${name}`));
       return val ? parseInt(val, 10) : 0;
     });
-    const fallback = localStorage.getItem(`crossteam_clash_singleplayer_highscore_guest_${name}`);
+    const fallback = localStorage.getItem(sportKey(`crossteam_clash_singleplayer_highscore_guest_${name}`));
     const fallbackVal = fallback ? parseInt(fallback, 10) : 0;
     spHighscore = Math.max(...scores, fallbackVal);
   } else {
@@ -192,35 +186,44 @@ export default function MainMenu({
           <div className="absolute top-0 right-0 w-64 h-64 bg-brand-primary/5 rounded-full blur-3xl pointer-events-none group-hover:bg-brand-primary/10 transition-colors duration-500" />
           
           <div className="flex flex-col gap-3 relative z-10">
-            <div className="flex items-center gap-2">
-              <span className="bg-brand-primary/15 text-brand-primary px-3 py-1 rounded-full text-xs font-black uppercase tracking-widest border border-brand-primary/20 animate-pulse">
-                Live Server v1.0.5
-              </span>
-              {onlineCount !== undefined && user?.is_admin === 1 && (
-                <span className="text-xs text-brand-accent font-extrabold uppercase tracking-wider flex items-center gap-1">
-                  🟢 {onlineCount} Players Online
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="bg-brand-primary/15 text-brand-primary px-3 py-1 rounded-full text-xs font-black uppercase tracking-widest border border-brand-primary/20 animate-pulse">
+                  Live Server v{import.meta.env.VITE_APP_VERSION}
                 </span>
-              )}
+                {onlineCount !== undefined && user?.is_admin === 1 && (
+                  <span className="text-xs text-brand-accent font-extrabold uppercase tracking-wider flex items-center gap-1">
+                    🟢 {onlineCount} Players Online
+                  </span>
+                )}
+              </div>
+              <SportSelector
+                disabled={isSearching || isSearchingRanked || isCustomRoom}
+                isGuest={isGuestSession}
+                guestName={selfName}
+              />
             </div>
             <h1 className="text-3xl sm:text-5xl font-black text-brand-light tracking-wide leading-tight mt-1 uppercase">
-              Ready to Dominate <br/>
-              the <span className="text-brand-primary bg-gradient-to-r from-brand-primary to-emerald-400 bg-clip-text text-transparent">Pitch</span>, Coach?
+              {sportCfg.hero.headlineLine1} <br/>
+              {sportCfg.hero.headlineBeforeHighlight}<span className="text-brand-primary bg-gradient-to-r from-brand-primary to-emerald-400 bg-clip-text text-transparent">{sportCfg.hero.headlineHighlight}</span>{sportCfg.hero.headlineAfterHighlight}
             </h1>
             <p className="text-base text-brand-textMuted max-w-2xl font-medium leading-relaxed mt-1">
-              CrossTeam Clash is the ultimate football trivia grid. Guess the players connecting teams, test your soccer knowledge in daily challenges, and rise through the competitive leagues.
+              {sportCfg.hero.description}
             </p>
           </div>
 
           <div className="mt-8 border-t border-brand-border/40 pt-4 flex flex-col gap-1.5 relative z-10">
             <span className="text-[11px] uppercase tracking-widest text-brand-secondary font-black flex items-center gap-1.5">
-              <Trophy className="w-3.5 h-3.5 text-brand-secondary" /> Quote of the Day
+              <Trophy className="w-3.5 h-3.5 text-brand-secondary" /> {sportCfg.hero.quoteTitle}
             </span>
             <p className="text-sm text-brand-light italic font-medium leading-relaxed">
-              "{dailyQuote.text}"
+              {dailyQuote.author ? `"${dailyQuote.text}"` : dailyQuote.text}
             </p>
-            <span className="text-xs text-brand-textMuted font-bold self-end mt-0.5">
-              — {dailyQuote.author}
-            </span>
+            {dailyQuote.author && (
+              <span className="text-xs text-brand-textMuted font-bold self-end mt-0.5">
+                — {dailyQuote.author}
+              </span>
+            )}
           </div>
         </div>
 
@@ -347,7 +350,7 @@ export default function MainMenu({
                   Personal Highscore:
                 </span>
                 <span className="text-sm font-black text-indigo-400 font-mono">
-                  ⚽ {spHighscore} Correct
+                  {sportCfg.emoji} {spHighscore} {sportCfg.menu.spHighscoreUnit}
                 </span>
               </div>
               <button
@@ -371,7 +374,7 @@ export default function MainMenu({
                   Career Puzzle
                 </h3>
                 <p className="text-xs sm:text-sm text-brand-textMuted leading-relaxed max-w-[260px] mx-auto font-semibold">
-                  Guess the hidden club in a footballer's chronological career path timeline.
+                  {sportCfg.menu.puzzleCardDesc}
                 </p>
               </div>
             </div>
@@ -383,7 +386,7 @@ export default function MainMenu({
                   bestStreak = user.puzzle_best_streak || 0;
                 } else {
                   const name = selfName || "anonymous_guest";
-                  const key = `crossteam_clash_puzzle_best_streak_guest_${name}`;
+                  const key = sportKey(`crossteam_clash_puzzle_best_streak_guest_${name}`);
                   const saved = localStorage.getItem(key) || 0;
                   bestStreak = parseInt(saved, 10);
                 }
@@ -430,18 +433,18 @@ export default function MainMenu({
                 const getDailyStorageKey = (dateStr) => {
                   if (isGuestSession) {
                     const name = selfName || "anonymous_guest";
-                    return `crossteam_daily_challenge_${dateStr}_guest_${name}`;
+                    return sportKey(`crossteam_daily_challenge_${dateStr}_guest_${name}`);
                   }
                   const userId = user?.id || "anonymous_user";
-                  return `crossteam_daily_challenge_${dateStr}_user_${userId}`;
+                  return sportKey(`crossteam_daily_challenge_${dateStr}_user_${userId}`);
                 };
                 const getStatsKey = () => {
                   if (isGuestSession) {
                     const name = selfName || "anonymous_guest";
-                    return `crossteam_clash_daily_stats_guest_${name}`;
+                    return sportKey(`crossteam_clash_daily_stats_guest_${name}`);
                   }
                   const userId = user?.id || "anonymous_user";
-                  return `crossteam_clash_daily_stats_user_${userId}`;
+                  return sportKey(`crossteam_clash_daily_stats_user_${userId}`);
                 };
 
                 const hasPlayed = localStorage.getItem(getDailyStorageKey(todayStr));
@@ -672,7 +675,7 @@ export default function MainMenu({
                 >
                   <span className="text-lg font-black">Classic</span>
                   <span className="text-xs uppercase tracking-wider opacity-85 font-semibold">
-                    First to Score Goals
+                    {sportCfg.menu.classicModeSubtitle}
                   </span>
                 </button>
                 <button
@@ -695,46 +698,14 @@ export default function MainMenu({
             {/* Region Filter Selector */}
             <div className="flex flex-col gap-3 text-left">
               <label className="text-sm sm:text-base uppercase tracking-wider font-black text-brand-secondary/90">
-                2. League Restriction
+                {sportCfg.menu.regionSectionLabel}
               </label>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 {(() => {
-                  const allOptions = [
-                    { value: "all", label: "All Leagues", desc: "No limits" },
-                    { value: "English Premier League", label: "Premier League", desc: "England" },
-                    { value: "Spanish La Liga", label: "La Liga", desc: "Spain" },
-                    { value: "Italian Serie A", label: "Serie A", desc: "Italy" },
-                    { value: "German Bundesliga", label: "Bundesliga", desc: "Germany" },
-                    { value: "French Ligue 1", label: "Ligue 1", desc: "France" },
-                    { value: "Brazilian Série A", label: "Brasileirão Série A", desc: "Brazil" },
-                    { value: "Portuguese Primeira Liga", label: "Liga Portugal", desc: "Portugal" },
-                    { value: "Turkish Süper Lig", label: "Süper Lig", desc: "Türkiye" },
-                    { value: "Dutch Eredivisie", label: "Eredivisie", desc: "Netherlands" },
-                    { value: "Major League Soccer (MLS)", label: "MLS", desc: "USA & Canada" },
-                    
-                    // Extended Mapped Leagues
-                    { value: "Argentine Primera División", label: "Primera Div.", desc: "Argentina" },
-                    { value: "Russian Premier League", label: "Premier League", desc: "Russia" },
-                    { value: "Polish Ekstraklasa", label: "Ekstraklasa", desc: "Poland" },
-                    { value: "Czech First League", label: "First League", desc: "Czech Republic" },
-                    { value: "Ukrainian Premier League", label: "Premier League", desc: "Ukraine" },
-                    { value: "Croatian Football League", label: "Football League", desc: "Croatia" },
-                    { value: "Romanian Liga I", label: "Liga I", desc: "Romania" },
-                    { value: "Colombian Categoría Primera A", label: "Categoría Primera A", desc: "Colombia" },
-                    { value: "Mexican Liga MX", label: "Liga MX", desc: "Mexico" },
-                    { value: "Austrian Bundesliga", label: "Bundesliga", desc: "Austria" },
-                    { value: "Belgian Pro League", label: "Pro League", desc: "Belgium" },
-                    { value: "Scottish Premiership", label: "Premiership", desc: "Scotland" },
-                    { value: "Greek Super League", label: "Super League", desc: "Greece" },
-                    { value: "Swiss Super League", label: "Super League", desc: "Switzerland" },
-                    { value: "Danish Superliga", label: "Superliga", desc: "Denmark" },
-                    { value: "Swedish Allsvenskan", label: "Allsvenskan", desc: "Sweden" },
-                    { value: "Norwegian Eliteserien", label: "Eliteserien", desc: "Norway" },
-                    { value: "J1 League (Japan)", label: "J1 League", desc: "Japan" },
-                    { value: "Other", label: "Other Leagues", desc: "Various Countries" }
-                  ];
-
-                  const visibleOptions = showAllLeagues ? allOptions : allOptions.slice(0, 11);
+                  const allOptions = sportCfg.menu.regionOptions;
+                  const initialCount = sportCfg.menu.regionInitialCount || allOptions.length;
+                  const hasMore = allOptions.length > initialCount;
+                  const visibleOptions = showAllLeagues || !hasMore ? allOptions : allOptions.slice(0, initialCount);
 
                   return (
                     <>
@@ -778,7 +749,7 @@ export default function MainMenu({
                           </button>
                         );
                       })}
-                      {showAllLeagues ? (
+                      {hasMore && (showAllLeagues ? (
                         <button
                           type="button"
                           onClick={() => setShowAllLeagues(false)}
@@ -792,12 +763,12 @@ export default function MainMenu({
                           onClick={() => setShowAllLeagues(true)}
                           className="p-3 rounded-lg border border-dashed border-brand-secondary/45 bg-brand-secondary/5 text-brand-secondary hover:bg-brand-secondary/15 text-center flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer font-black text-sm"
                         >
-                          <span className="text-base font-black">+ More Leagues</span>
+                          <span className="text-base font-black">{sportCfg.menu.regionMoreLabel}</span>
                           <span className="text-[10px] opacity-80 font-semibold">
-                            Show remaining {allOptions.length - 11} leagues
+                            {sportCfg.menu.regionMoreDesc(allOptions.length - initialCount)}
                           </span>
                         </button>
-                      )}
+                      ))}
                     </>
                   );
                 })()}
@@ -810,11 +781,7 @@ export default function MainMenu({
                 3. Player Selection Pool
               </label>
               <div className="grid grid-cols-3 gap-3">
-                {[
-                  { value: "all", label: "All Players", desc: "No limits" },
-                  { value: "famous", label: "Famous Only", desc: "Top 300 Stars" },
-                  { value: "elite", label: "Elite Only", desc: "Elite Superstars" },
-                ].map((opt) => {
+                {sportCfg.menu.difficultyOptions.map((opt) => {
                   const isActive = customDifficulty === opt.value;
                   return (
                     <button
@@ -880,14 +847,10 @@ export default function MainMenu({
             {customGameMode === "classic" ? (
               <div className="flex flex-col gap-3 text-left">
                 <label className="text-sm sm:text-base uppercase tracking-wider font-black text-brand-secondary/90">
-                  5. Target Score (Goals)
+                  {sportCfg.menu.targetScoreSectionLabel}
                 </label>
                 <div className="grid grid-cols-3 gap-3">
-                  {[
-                    { value: 1, label: "1 Goal", desc: "Sudden Death" },
-                    { value: 3, label: "3 Goals", desc: "Standard" },
-                    { value: 5, label: "5 Goals", desc: "Extended" },
-                  ].map((opt) => {
+                  {sportCfg.menu.targetScoreOptions.map((opt) => {
                     const isActive = customTargetScore === opt.value;
                     return (
                       <button

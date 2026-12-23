@@ -14,16 +14,35 @@ import {
   Check,
   X,
 } from "lucide-react";
+import SportSelector from "../components/SportSelector";
+import {
+  getActiveSportConfig,
+  withSport,
+  GUEST_PREFILL_STORAGE_KEY,
+} from "../config/sport";
 
 export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
+  const sportCfg = getActiveSportConfig();
+  const [initialGuestPrefill] = useState(() => {
+    try {
+      const prefill = sessionStorage.getItem(GUEST_PREFILL_STORAGE_KEY);
+      if (prefill) {
+        sessionStorage.removeItem(GUEST_PREFILL_STORAGE_KEY);
+        return prefill;
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+    return "";
+  });
   const [activeTab, setActiveTab] = useState("login"); // "login", "register", "forgot", "reset", "verify_otp"
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [email, setEmail] = useState("");
   const [resetToken, setResetToken] = useState("");
-  const [guestName, setGuestName] = useState("");
+  const [guestName, setGuestName] = useState(initialGuestPrefill);
   const [turnstileToken, setTurnstileToken] = useState("");
-  const [isGuestMode, setIsGuestMode] = useState(false);
+  const [isGuestMode, setIsGuestMode] = useState(Boolean(initialGuestPrefill));
   const [googleClientId, setGoogleClientId] = useState("");
   const [otp, setOtp] = useState("");
 
@@ -78,24 +97,10 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
   }, [isGuestMode]);
 
   const guestInputRef = useRef(null);
+  const prefilledGuestRef = useRef(Boolean(initialGuestPrefill));
 
   const generateRandomGuestName = () => {
-    const adjectives = [
-      "Striker",
-      "Midfielder",
-      "Defender",
-      "Winger",
-      "Keeper",
-      "Coach",
-      "Maestro",
-      "Captain",
-      "Legend",
-      "Champ",
-      "Sniper",
-      "Playmaker",
-      "Sweeper",
-      "Scout",
-    ];
+    const adjectives = sportCfg.auth.guestAdjectives;
     const randomAdj = adjectives[Math.floor(Math.random() * adjectives.length)];
     const randomNum = Math.floor(100000 + Math.random() * 900000);
     return `${randomAdj}_${randomNum}`;
@@ -206,7 +211,11 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
   // Handle guest name auto-generation and focus when entering Guest Mode
   useEffect(() => {
     if (isGuestMode) {
-      setGuestName(generateRandomGuestName());
+      if (prefilledGuestRef.current) {
+        prefilledGuestRef.current = false;
+      } else {
+        setGuestName(generateRandomGuestName());
+      }
       const timer = setTimeout(() => {
         if (guestInputRef.current) {
           guestInputRef.current.focus();
@@ -241,7 +250,7 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
     setError("");
     setLoading(true);
     try {
-      const res = await fetch("/api/auth/google", {
+      const res = await fetch(withSport("/api/auth/google"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ credential: response.credential }),
@@ -323,7 +332,7 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
 
     try {
       const endpoint =
-        activeTab === "login" ? "/api/auth/login" : "/api/auth/register";
+        activeTab === "login" ? withSport("/api/auth/login") : "/api/auth/register";
       const body = { username: trimmedUsername, password: trimmedPassword };
       if (activeTab === "register" && trimmedEmail) {
         body.email = trimmedEmail;
@@ -532,8 +541,9 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
             CROSSTEAM CLASH
           </h2>
           <p className="text-slate-400 text-xs font-semibold uppercase tracking-wider">
-            Football Grid Arena
+            {sportCfg.subtitle}
           </p>
+          <SportSelector className="mt-2" />
         </div>
 
         {/* Guest Onboarding Mode */}
@@ -560,7 +570,7 @@ export default function AuthScreen({ onAuthSuccess, onGuestLogin }) {
                 type="text"
                 value={guestName}
                 onChange={(e) => setGuestName(e.target.value)}
-                placeholder="e.g. Striker_99..."
+                placeholder={sportCfg.auth.guestNamePlaceholder}
                 className="w-full bg-brand-dark/60 border border-brand-border text-white rounded-xl px-4 py-2.5 sm:py-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all placeholder:text-slate-500 font-extrabold"
               />
             </div>

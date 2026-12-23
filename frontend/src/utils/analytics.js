@@ -3,6 +3,8 @@
  * Generates a session ID using sessionStorage (persists only for the tab session, zero-cookies).
  */
 
+import { getActiveSport } from "../config/sport";
+
 const SESSION_KEY = "footguessr_analytics_session_id";
 
 // Generate or retrieve the session ID
@@ -24,6 +26,10 @@ export function getSessionId() {
 export async function logEvent(eventType, eventData = {}, user = null) {
   try {
     const sessionId = getSessionId();
+    const enrichedEventData = {
+      sport: getActiveSport(),
+      ...eventData,
+    };
 
     // 1. Log to PostHog if initialized and accepted by user
     if (window.posthog) {
@@ -40,7 +46,7 @@ export async function logEvent(eventType, eventData = {}, user = null) {
       // Track custom event in PostHog
       window.posthog.capture(eventType, {
         session_id: sessionId,
-        ...eventData
+        ...enrichedEventData
       });
     }
 
@@ -50,7 +56,7 @@ export async function logEvent(eventType, eventData = {}, user = null) {
         session_id: sessionId,
         user_id: user ? user.id.toString() : null,
         username: user ? user.username : null,
-        ...eventData
+        ...enrichedEventData
       });
     }
 
@@ -60,7 +66,7 @@ export async function logEvent(eventType, eventData = {}, user = null) {
       userId: user ? user.id : null,
       username: user ? user.username : null,
       eventType,
-      eventData
+      eventData: enrichedEventData
     };
 
     fetch("/api/analytics/log", {

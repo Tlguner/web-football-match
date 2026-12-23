@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { io } from "socket.io-client";
 import { getSessionId } from "../utils/analytics";
+import { getActiveSport, withSport } from "../config/sport";
 
 // Socket client instance singleton
 let socket;
@@ -78,7 +79,7 @@ export default function useArenaSocket() {
   useEffect(() => {
     async function checkAuth() {
       try {
-        const response = await fetch("/api/auth/me");
+        const response = await fetch(withSport("/api/auth/me"));
         if (response.ok) {
           const userData = await response.json();
           setUser(userData);
@@ -119,6 +120,7 @@ export default function useArenaSocket() {
       transports: ["websocket"],
       auth: {
         sessionId: getSessionId(),
+        sport: getActiveSport(),
         nickname: isGuestSession ? selfNameRef.current : null,
         turnstileToken: isGuestSession ? sessionStorage.getItem("crossteam_clash_turnstile_token") : null
       }
@@ -259,9 +261,27 @@ export default function useArenaSocket() {
       addLog(`❌ Incorrect guess submitted: "${guess}"`, true);
     });
 
-    socket.on("noMatchingPlayers", ({ team1, team2 }) => {
+    socket.on("playerAlreadyUsed", (payload) => {
+      const msg =
+        (payload && payload.message) ||
+        "This player has already been used in this match!";
       setToast({
-        message: `⚠️ No Common Player Found! No player in our database has played for both ${team1} and ${team2}. Please select different teams!`,
+        message: `⚠️ ${msg}`,
+        type: "error",
+      });
+      addLog(`⚠️ ${msg}`, true);
+      setTimeout(() => {
+        setToast(null);
+      }, 5000);
+    });
+
+    socket.on("noMatchingPlayers", ({ team1, team2, reason }) => {
+      const message =
+        reason === "all_used"
+          ? `⚠️ All players who played for both ${team1} and ${team2} have already been used in this match. Please select different teams!`
+          : `⚠️ No Common Player Found! No player in our database has played for both ${team1} and ${team2}. Please select different teams!`;
+      setToast({
+        message,
         type: "error",
       });
       // Auto-dismiss after 5 seconds

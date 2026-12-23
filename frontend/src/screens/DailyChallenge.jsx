@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { logEvent } from "../utils/analytics";
 import { playCorrect, playWrong, playTimeout, playLevelUp } from "../utils/sounds";
+import { getActiveSportConfig, withSport, sportKey } from "../config/sport";
 
 const MONTH_NAMES = [
   "January", "February", "March", "April", "May", "June",
@@ -31,6 +32,7 @@ const MONTH_NAMES = [
 ];
 
 export default function DailyChallenge({ user, isGuestSession, selfName, setUser, onBack }) {
+  const sportCfg = getActiveSportConfig();
   const [activeTab, setActiveTab] = useState("TODAY"); // 'TODAY' or 'ARCHIVE'
   const [gameStatus, setGameStatus] = useState("LOADING"); // 'LOADING', 'READY', 'PLAYING', 'COMPLETED'
   const [challengeData, setChallengeData] = useState(null);
@@ -46,23 +48,23 @@ export default function DailyChallenge({ user, isGuestSession, selfName, setUser
   const [archiveYear, setArchiveYear] = useState(() => new Date().getFullYear());
   const [archiveMonth, setArchiveMonth] = useState(() => new Date().getMonth()); // 0-11
 
-  // Helper to generate isolated localStorage key per user/guest session
+  // Helper to generate isolated localStorage key per user/guest session (and per sport)
   const getDailyStorageKey = (dateStr) => {
     if (isGuestSession) {
       const name = selfName || "anonymous_guest";
-      return `crossteam_daily_challenge_${dateStr}_guest_${name}`;
+      return sportKey(`crossteam_daily_challenge_${dateStr}_guest_${name}`);
     }
     const userId = user?.id || "anonymous_user";
-    return `crossteam_daily_challenge_${dateStr}_user_${userId}`;
+    return sportKey(`crossteam_daily_challenge_${dateStr}_user_${userId}`);
   };
 
   const getStatsKey = () => {
     if (isGuestSession) {
       const name = selfName || "anonymous_guest";
-      return `crossteam_clash_daily_stats_guest_${name}`;
+      return sportKey(`crossteam_clash_daily_stats_guest_${name}`);
     }
     const userId = user?.id || "anonymous_user";
-    return `crossteam_clash_daily_stats_user_${userId}`;
+    return sportKey(`crossteam_clash_daily_stats_user_${userId}`);
   };
   const [copied, setCopied] = useState(false);
   const [dailyXPResult, setDailyXPResult] = useState(null);
@@ -79,7 +81,7 @@ export default function DailyChallenge({ user, isGuestSession, selfName, setUser
   async function fetchDailyHistory() {
     if (isGuestSession || !user) return;
     try {
-      const res = await fetch("/api/game/daily/history");
+      const res = await fetch(withSport("/api/game/daily/history"));
       if (res.ok && activeRef.current) {
         const data = await res.json();
         setServerAttempts(data.attempts || {});
@@ -94,7 +96,7 @@ export default function DailyChallenge({ user, isGuestSession, selfName, setUser
     try {
       setGameStatus("LOADING");
       setDailyXPResult(null);
-      const url = targetDateStr ? `/api/game/daily?date=${targetDateStr}` : "/api/game/daily";
+      const url = withSport(targetDateStr ? `/api/game/daily?date=${targetDateStr}` : "/api/game/daily");
       const response = await fetch(url);
       if (!activeRef.current) return;
 
@@ -442,7 +444,7 @@ export default function DailyChallenge({ user, isGuestSession, selfName, setUser
     ctx.fillStyle = "#10b981";
     ctx.font = "bold 13px system-ui, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("⚽ CROSSTEAM CLASH DAILY", W / 2, 36);
+    ctx.fillText(sportCfg.daily.shareCanvasTitle, W / 2, 36);
 
     // Date
     ctx.fillStyle = "#6b7280";
@@ -525,7 +527,7 @@ export default function DailyChallenge({ user, isGuestSession, selfName, setUser
     const stats = getStats();
     const resultEmoji = attemptResult === "CORRECT" ? "🟩" : attemptResult === "TIMEOUT" ? "🟥" : "🟥";
     const timeInfo = attemptResult === "CORRECT" ? `in ${secondsSpent}s ⏱️` : "";
-    const text = `⚽ CrossTeam Clash Daily ${challengeData?.date}\n${resultEmoji} ${timeInfo}\n🔥 ${stats.currentStreak} day streak\n\nPlay: ${window.location.origin}/daily`;
+    const text = `${sportCfg.daily.shareTweetPrefix} ${challengeData?.date}\n${resultEmoji} ${timeInfo}\n🔥 ${stats.currentStreak} day streak\n\nPlay: ${window.location.origin}${sportCfg.daily.shareUrlPath}`;
     window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`, "_blank");
   };
 
@@ -907,7 +909,7 @@ export default function DailyChallenge({ user, isGuestSession, selfName, setUser
           <div className="w-full flex flex-col md:flex-row items-center justify-center gap-8 my-2">
             {/* Team 1 */}
             <div className="flex-1 w-full glass-panel p-6 rounded-3xl border border-brand-primary/20 hover:border-brand-primary/40 transition-all text-center flex flex-col items-center gap-4 relative overflow-hidden min-h-[160px] justify-center bg-gradient-to-b from-brand-primary/5 to-transparent">
-              <span className="text-[9px] font-black tracking-widest text-brand-primary uppercase bg-brand-primary/10 border border-brand-primary/20 rounded-full px-3 py-1">CLUB A</span>
+              <span className="text-[9px] font-black tracking-widest text-brand-primary uppercase bg-brand-primary/10 border border-brand-primary/20 rounded-full px-3 py-1">{sportCfg.daily.teamALabel}</span>
               <h2 className="text-xl md:text-2xl font-black text-brand-light uppercase tracking-wide px-2 leading-snug">
                 {challengeData.team1.name}
               </h2>
@@ -921,7 +923,7 @@ export default function DailyChallenge({ user, isGuestSession, selfName, setUser
 
             {/* Team 2 */}
             <div className="flex-1 w-full glass-panel p-6 rounded-3xl border border-brand-primary/20 hover:border-brand-primary/40 transition-all text-center flex flex-col items-center gap-4 relative overflow-hidden min-h-[160px] justify-center bg-gradient-to-b from-brand-primary/5 to-transparent">
-              <span className="text-[9px] font-black tracking-widest text-brand-primary uppercase bg-brand-primary/10 border border-brand-primary/20 rounded-full px-3 py-1">CLUB B</span>
+              <span className="text-[9px] font-black tracking-widest text-brand-primary uppercase bg-brand-primary/10 border border-brand-primary/20 rounded-full px-3 py-1">{sportCfg.daily.teamBLabel}</span>
               <h2 className="text-xl md:text-2xl font-black text-brand-light uppercase tracking-wide px-2 leading-snug">
                 {challengeData.team2.name}
               </h2>
@@ -930,7 +932,7 @@ export default function DailyChallenge({ user, isGuestSession, selfName, setUser
           </div>
 
           <p className="text-xs text-brand-textMuted uppercase tracking-widest font-black text-center mt-2">
-            Which player has played for both clubs?
+            {sportCfg.daily.questionPrompt}
           </p>
 
           {/* Multiple Choice Options */}
@@ -967,7 +969,7 @@ export default function DailyChallenge({ user, isGuestSession, selfName, setUser
                   <div className="flex flex-col gap-0.5">
                     <span className="text-brand-light font-bold text-sm tracking-wide">{option.name}</span>
                     <span className="text-[10px] text-brand-textMuted uppercase font-semibold">
-                      {option.position} | {option.country}
+                      {[option.position, option.country].filter(Boolean).join(" | ")}
                     </span>
                   </div>
                   {statusIcon}
@@ -1114,9 +1116,9 @@ export default function DailyChallenge({ user, isGuestSession, selfName, setUser
                   >
                     <span className="font-bold text-xs">{player.name}</span>
                     <span className="text-[9px] text-brand-textMuted uppercase font-semibold">
-                      {player.position} | {player.country}
+                      {[player.position, player.country].filter(Boolean).join(" | ")}
                     </span>
-                    {player.market_value > 0 && (
+                    {sportCfg.showMarketValue && player.market_value > 0 && (
                       <span className="text-[8px] text-brand-textMuted mt-1 font-mono uppercase">
                         Value: {(player.market_value / 1000000).toFixed(1)}M €
                       </span>
