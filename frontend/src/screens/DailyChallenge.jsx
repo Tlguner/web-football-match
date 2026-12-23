@@ -22,6 +22,7 @@ import {
   CalendarDays,
   History,
 } from "lucide-react";
+import GameTimer from "../components/GameTimer";
 import { logEvent } from "../utils/analytics";
 import { playCorrect, playWrong, playTimeout, playLevelUp } from "../utils/sounds";
 import { getActiveSportConfig, withSport, sportKey } from "../config/sport";
@@ -895,14 +896,8 @@ export default function DailyChallenge({ user, isGuestSession, selfName, setUser
       {gameStatus === "PLAYING" && challengeData && (
         <div className="flex flex-col gap-6 items-center my-4">
           {/* Top Panel with Timer */}
-          <div className="w-full flex justify-between items-center glass-panel px-6 py-4 rounded-2xl border border-brand-border/40">
-            <div className="flex items-center gap-2">
-              <Clock className="w-5 h-5 text-brand-secondary" />
-              <span className="text-xs font-black text-brand-textMuted uppercase tracking-wider">CHALLENGE TIMER</span>
-            </div>
-            <div className={`text-xl font-black font-mono transition-colors duration-300 ${timerSeconds <= 10 ? "text-rose-500 animate-pulse" : "text-brand-secondary"}`}>
-              {timerSeconds}s
-            </div>
+          <div className="w-full glass-panel px-6 py-4 rounded-2xl border border-brand-border/40">
+            <GameTimer seconds={timerSeconds} maxSeconds={30} />
           </div>
 
           {/* Core Question Layout */}

@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef } from "react";
 import {
   ArrowLeft,
   Award,
-  Clock,
   Sparkles,
   CheckCircle2,
   XCircle,
@@ -14,6 +13,7 @@ import {
   Star,
   X
 } from "lucide-react";
+import GameTimer from "../components/GameTimer";
 import { logEvent } from "../utils/analytics";
 import { playCorrect, playWrong, playTimeout, playLevelUp } from "../utils/sounds";
 import { getActiveSportConfig, withSport, sportKey } from "../config/sport";
@@ -283,7 +283,7 @@ export default function CareerPuzzle({ user, isGuestSession, selfName, setUser, 
       </div>
 
       {/* Stats bar (Sticky Floating Header) */}
-      <div className="w-full flex justify-between items-center mb-6 px-3 py-2.5 text-xs sticky top-3 z-45 bg-brand-dark/80 backdrop-blur-md rounded-2xl border border-brand-border/25 shadow-md animate-scale-in">
+      <div className="w-full flex flex-col gap-3 mb-6 px-3 py-2.5 text-xs sticky top-3 z-45 bg-brand-dark/80 backdrop-blur-md rounded-2xl border border-brand-border/25 shadow-md animate-scale-in">
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-1 bg-orange-500/10 border border-orange-500/20 text-orange-400 rounded-xl px-3 py-1 font-bold">
             <Flame className="w-4 h-4 fill-orange-500/20" /> Streak: {streak}
@@ -294,11 +294,7 @@ export default function CareerPuzzle({ user, isGuestSession, selfName, setUser, 
         </div>
 
         {gameStatus === "PLAYING" && (
-          <div className={`flex items-center gap-2 font-mono font-black text-sm px-3 py-1 rounded-xl border transition-colors ${
-            timerSeconds <= 10 ? "text-rose-500 border-rose-500/30 animate-pulse bg-rose-500/5" : "text-brand-textMuted border-brand-border/30"
-          }`}>
-            <Clock className="w-4 h-4 shrink-0" /> {timerSeconds}s
-          </div>
+          <GameTimer seconds={timerSeconds} maxSeconds={30} />
         )}
       </div>
 

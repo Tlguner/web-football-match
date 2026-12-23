@@ -28,6 +28,7 @@ import CareerPuzzle from "./screens/CareerPuzzle";
 import useArenaSocket from "./hooks/useArenaSocket";
 import ProfileDetail from "./components/profileDetail";
 import AnalyticsDashboard from "./components/admin/AnalyticsDashboard";
+import LastRoundSummary from "./components/arena/LastRoundSummary";
 import OnboardingModal, {
   shouldShowOnboarding,
 } from "./components/OnboardingModal";
@@ -591,6 +592,12 @@ export default function App() {
                 );
               })}
             </div>
+
+            <LastRoundSummary
+              roundResult={roundResult}
+              team1={gameState.team1}
+              team2={gameState.team2}
+            />
 
             {/* Rematch Actions Panel */}
             <div className="w-full flex flex-col gap-3 mt-1.5 sm:mt-2">
