@@ -60,8 +60,8 @@ const basketball = {
     regionMoreDesc: (remaining) => `Show remaining ${remaining} conferences`,
     regionOptions: [
       { value: "all", label: "All Teams", desc: "No limits" },
-      { value: "Eastern Conference", label: "Eastern Conference", desc: "15 Teams" },
-      { value: "Western Conference", label: "Western Conference", desc: "15 Teams" },
+      { value: "Eastern Conference", label: "Eastern", desc: "15 Teams" },
+      { value: "Western Conference", label: "Western", desc: "15 Teams" },
     ],
     difficultyOptions: [
       { value: "all", label: "All Players", desc: "No limits" },

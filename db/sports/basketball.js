@@ -11,6 +11,7 @@ const eliteClubs = [];
 module.exports = {
   key: "basketball",
   scoreColumn: "popularity_score",
+  scoreUnitPlural: "Points",
   teamMatch: "exact",
   noRepeatPlayers: true,
   journeymanCap: { minTeams: 8, maxDamage: 600 },

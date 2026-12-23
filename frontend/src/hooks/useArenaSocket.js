@@ -140,6 +140,25 @@ export default function useArenaSocket() {
       addLog("Disconnected from server. Reconnecting...", true);
     });
 
+    socket.on("connect_error", (err) => {
+      const msg = err && typeof err.message === "string" ? err.message : "";
+      if (isGuestSession && msg.startsWith("Security verification failed")) {
+        sessionStorage.removeItem("crossteam_clash_turnstile_token");
+        sessionStorage.removeItem("crossteam_clash_guest_name");
+        setIsConnected(false);
+        setIsGuestSession(false);
+        setScreen("AUTH");
+        setToast({
+          message: "Please verify again to continue as a guest.",
+          type: "error",
+        });
+        setTimeout(() => {
+          setToast(null);
+        }, 5000);
+        socket.disconnect();
+      }
+    });
+
     socket.on("playerIdentity", ({ name, socketId, isGuest, mmr, league }) => {
       setSelfName(name);
       setSelfSocketId(socketId);
