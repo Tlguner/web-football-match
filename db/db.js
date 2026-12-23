@@ -84,8 +84,31 @@ function cleanTeamSearchParam(str) {
     .replace(/ö/g, 'o')
     .replace(/ş/g, 's')
     .replace(/ü/g, 'u')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+/**
+ * Find a single team by exact normalized name or display_name within a sport.
+ */
+async function findExactTeam(teamName, sport = DEFAULT_SPORT) {
+  if (typeof teamName !== 'string' || !teamName.trim()) return null;
+  const db = await getDB();
+  const clean = cleanTeamSearchParam(teamName);
+  if (!clean) return null;
+  return await db.get(
+    `SELECT id, COALESCE(display_name, name) AS name, league
+     FROM teams
+     WHERE sport = ?
+       AND (
+         unaccent(lower(trim(name))) = ? OR
+         unaccent(lower(trim(COALESCE(display_name, '')))) = ?
+       )
+     LIMIT 1`,
+    [sport, clean, clean]
+  );
 }
 
 /**
@@ -140,7 +163,14 @@ async function getMatchingPlayers(teamA, teamB, sport = DEFAULT_SPORT) {
 
     if (sportCfg.teamMatch === 'exact') {
       const query = `
-        SELECT DISTINCT p.id, p.name, p.country, p.position, p.market_value, p.popularity_score
+        SELECT DISTINCT
+          p.id,
+          p.name,
+          p.country,
+          p.position,
+          p.market_value,
+          p.popularity_score,
+          (SELECT COUNT(DISTINCT ptc.team_id) FROM player_teams ptc WHERE ptc.player_id = p.id)::int AS team_count
         FROM players p
         JOIN player_teams pt1 ON p.id = pt1.player_id
         JOIN player_teams pt2 ON p.id = pt2.player_id
@@ -162,7 +192,14 @@ async function getMatchingPlayers(teamA, teamB, sport = DEFAULT_SPORT) {
 
     // Default ('contains'): accent-insensitive substring search scoped strictly to sport
     const query = `
-      SELECT DISTINCT p.id, p.name, p.country, p.position, p.market_value, p.popularity_score
+      SELECT DISTINCT
+        p.id,
+        p.name,
+        p.country,
+        p.position,
+        p.market_value,
+        p.popularity_score,
+        (SELECT COUNT(DISTINCT ptc.team_id) FROM player_teams ptc WHERE ptc.player_id = p.id)::int AS team_count
       FROM players p
       JOIN player_teams pt1 ON p.id = pt1.player_id
       JOIN player_teams pt2 ON p.id = pt2.player_id
@@ -333,6 +370,7 @@ module.exports = {
   closePool,
   initRuntimeTables,
   cleanTeamSearchParam,
+  findExactTeam,
   DEFAULT_SPORT_STATS,
   getUserSportStats,
   getMatchingPlayers,
