@@ -8,7 +8,7 @@ const nodemailer = require("nodemailer");
 const { OAuth2Client } = require("google-auth-library");
 const db = require("./db");
 const { authenticateToken, JWT_SECRET } = require("./authMiddleware");
-const { parseSportOrRespond } = require("./sports");
+const { DEFAULT_SPORT, parseSportOrRespond } = require("./sports");
 const rateLimit = require("express-rate-limit");
 
 const router = express.Router();
@@ -379,11 +379,17 @@ router.post("/register", authLimiter, async (req, res) => {
     const expiry = new Date(Date.now() + 2 * 60 * 1000); // 2 minutes validity
     const needsVerification = trimmedEmail ? 0 : 1;
 
-    // Insert user into database
-    await database.run(
-      "INSERT INTO users (username, password_hash, email, otp_code, otp_expires, is_verified) VALUES (?, ?, ?, ?, ?, ?)",
+    // Insert user into database and initialize default sport stats row
+    const insertedUser = await database.get(
+      "INSERT INTO users (username, password_hash, email, otp_code, otp_expires, is_verified) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
       [trimmedUsername, passwordHash, trimmedEmail || null, trimmedEmail ? otpCode : null, trimmedEmail ? expiry.toISOString() : null, needsVerification]
     );
+    if (insertedUser && insertedUser.id) {
+      await database.run(
+        "INSERT INTO user_sport_stats (user_id, sport) VALUES (?, ?) ON CONFLICT (user_id, sport) DO NOTHING",
+        [insertedUser.id, DEFAULT_SPORT]
+      );
+    }
 
     if (trimmedEmail) {
       logOtpDebug(trimmedUsername, trimmedEmail, otpCode, "REGISTRATION");
@@ -735,8 +741,14 @@ router.post("/google", authLimiter, async (req, res) => {
         [username, passwordHash, email, picture]
       );
 
-      // Fetch the newly created user record
+      // Fetch the newly created user record and initialize default sport stats row
       user = await database.get("SELECT * FROM users WHERE LOWER(email) = ?", [email]);
+      if (user && user.id) {
+        await database.run(
+          "INSERT INTO user_sport_stats (user_id, sport) VALUES (?, ?) ON CONFLICT (user_id, sport) DO NOTHING",
+          [user.id, DEFAULT_SPORT]
+        );
+      }
       console.log(`[Google Auth] Created new Google OAuth profile for user: ${username} (${email})`);
     } else {
       console.log(`[Google Auth] User logged in via Google OAuth: ${user.username} (${email})`);
@@ -854,6 +866,12 @@ router.post("/apple", authLimiter, async (req, res) => {
       );
 
       user = await database.get("SELECT * FROM users WHERE apple_sub = ?", [appleSub]);
+      if (user && user.id) {
+        await database.run(
+          "INSERT INTO user_sport_stats (user_id, sport) VALUES (?, ?) ON CONFLICT (user_id, sport) DO NOTHING",
+          [user.id, DEFAULT_SPORT]
+        );
+      }
       console.log(`[Apple Auth] Created new Apple Sign-In profile for user: ${username}`);
     } else {
       console.log(`[Apple Auth] User logged in via Apple Sign-In: ${user.username}`);

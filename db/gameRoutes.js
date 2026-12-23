@@ -404,8 +404,8 @@ async function generateQuestionFromDB(sport, difficulty, excludedPlayerIds = [])
 
     const orderClause =
       difficulty === "hard"
-        ? `COALESCE(p.${scoreCol}, 0) ASC`
-        : `COALESCE(p.${scoreCol}, 0) DESC`;
+        ? `p.${scoreCol} ASC`
+        : `p.${scoreCol} DESC`;
 
     const hardFallbackMax = sportCfg.singleplayer.distractorFallbackHardMax;
     const hardRule =

@@ -6,9 +6,21 @@ const path = require("node:path");
 const jwt = require("jsonwebtoken");
 const WebSocket = require("ws");
 
-const HAS_DB = Boolean(process.env.DATABASE_URL);
+const CAN_RUN_DB_TESTS = Boolean(process.env.DATABASE_URL) && process.env.DATABASE_SSL === "disable";
 const TEST_SECRET = process.env.JWT_SECRET || crypto.randomBytes(32).toString("hex");
 process.env.JWT_SECRET = TEST_SECRET;
+
+let fetchCounter = 0;
+function testFetch(url, options = {}) {
+  fetchCounter += 1;
+  const octet3 = Math.floor(fetchCounter / 250) % 250;
+  const octet4 = (fetchCounter % 250) + 1;
+  const headers = {
+    ...(options.headers || {}),
+    "X-Forwarded-For": `10.99.${octet3}.${octet4}`,
+  };
+  return fetch(url, { ...options, headers });
+}
 
 // Synthetic second sport config used strictly inside Görev 1 isolation tests
 const MOCK_BASKETBALL_CONFIG = {
@@ -157,7 +169,7 @@ function connectSocketIO(port, authPayload) {
 
 test(
   "Multi-sport core PostgreSQL integration suite",
-  { skip: !HAS_DB ? "DATABASE_URL not set; skipping PostgreSQL multi-sport tests." : false },
+  { skip: !CAN_RUN_DB_TESTS ? "DATABASE_URL must be set with DATABASE_SSL=disable; skipping PostgreSQL multi-sport tests." : false },
   async (t) => {
     const db = require("../db/db");
     const sports = require("../db/sports");
@@ -402,14 +414,14 @@ test(
 
         // Career puzzle options isolation (both sports)
         for (let i = 0; i < 15; i++) {
-          const fbRes = await fetch(`${baseUrl}/api/game/puzzle/question?sport=football&newSession=1`);
+          const fbRes = await testFetch(`${baseUrl}/api/game/puzzle/question?sport=football&newSession=1`);
           assert.equal(fbRes.status, 200);
           const fbPuz = await fbRes.json();
           for (const opt of fbPuz.options) {
             assert.equal(bbTeamIdSet.has(opt.id), false, "Football puzzle option leaked basketball team");
           }
 
-          const bbRes = await fetch(`${baseUrl}/api/game/puzzle/question?sport=basketball&newSession=1`);
+          const bbRes = await testFetch(`${baseUrl}/api/game/puzzle/question?sport=basketball&newSession=1`);
           assert.equal(bbRes.status, 200);
           const bbPuz = await bbRes.json();
           for (const opt of bbPuz.options) {
@@ -422,18 +434,18 @@ test(
       await t.test("3. Daily challenge allows both sports on the same day and prevents duplicate record per sport", async () => {
         const headers = { Authorization: `Bearer ${tokenA}`, "Content-Type": "application/json" };
 
-        const fbDailyRes = await fetch(`${baseUrl}/api/game/daily?sport=football`, { headers });
+        const fbDailyRes = await testFetch(`${baseUrl}/api/game/daily?sport=football`, { headers });
         assert.equal(fbDailyRes.status, 200);
         const fbDaily = await fbDailyRes.json();
         assert.equal(fbDaily.alreadyAttempted, false);
 
-        await fetch(`${baseUrl}/api/game/daily/start`, {
+        await testFetch(`${baseUrl}/api/game/daily/start`, {
           method: "POST",
           headers,
           body: JSON.stringify({ questionId: fbDaily.questionId }),
         });
 
-        const fbVerifyRes = await fetch(`${baseUrl}/api/game/verify-answer`, {
+        const fbVerifyRes = await testFetch(`${baseUrl}/api/game/verify-answer`, {
           method: "POST",
           headers,
           body: JSON.stringify({ questionId: fbDaily.questionId, selectedOptionId: fbDaily.options[0].id }),
@@ -443,18 +455,18 @@ test(
         assert.equal(fbVerify.alreadyRecorded, false);
 
         // Same user, same day, basketball daily should still be open!
-        const bbDailyRes = await fetch(`${baseUrl}/api/game/daily?sport=basketball`, { headers });
+        const bbDailyRes = await testFetch(`${baseUrl}/api/game/daily?sport=basketball`, { headers });
         assert.equal(bbDailyRes.status, 200);
         const bbDaily = await bbDailyRes.json();
         assert.equal(bbDaily.alreadyAttempted, false);
 
-        await fetch(`${baseUrl}/api/game/daily/start`, {
+        await testFetch(`${baseUrl}/api/game/daily/start`, {
           method: "POST",
           headers,
           body: JSON.stringify({ questionId: bbDaily.questionId }),
         });
 
-        const bbVerifyRes = await fetch(`${baseUrl}/api/game/verify-answer`, {
+        const bbVerifyRes = await testFetch(`${baseUrl}/api/game/verify-answer`, {
           method: "POST",
           headers,
           body: JSON.stringify({ questionId: bbDaily.questionId, selectedOptionId: bbDaily.options[0].id }),
@@ -464,7 +476,7 @@ test(
         assert.equal(bbVerify.alreadyRecorded, false);
 
         // Re-fetching football daily now shows alreadyAttempted = true
-        const fbDailyAgain = await (await fetch(`${baseUrl}/api/game/daily?sport=football`, { headers })).json();
+        const fbDailyAgain = await (await testFetch(`${baseUrl}/api/game/daily?sport=football`, { headers })).json();
         assert.equal(fbDailyAgain.alreadyAttempted, true);
 
         // Direct duplicate insert into same (user_id, sport, date) is blocked by PK
@@ -482,7 +494,7 @@ test(
       await t.test("4. verify-answer ignores client ?sport=basketball and writes result to football", async () => {
         const headers = { Authorization: `Bearer ${tokenB}`, "Content-Type": "application/json" };
 
-        const qRes = await fetch(`${baseUrl}/api/game/singleplayer/question?sport=football&difficulty=easy&newSession=1`, {
+        const qRes = await testFetch(`${baseUrl}/api/game/singleplayer/question?sport=football&difficulty=easy&newSession=1`, {
           headers,
         });
         assert.equal(qRes.status, 200);
@@ -501,7 +513,7 @@ test(
         assert.ok(correctOpt, "Should find valid football answer option");
 
         // Attempt to tamper with sport on verify-answer
-        const vRes = await fetch(`${baseUrl}/api/game/verify-answer?sport=basketball`, {
+        const vRes = await testFetch(`${baseUrl}/api/game/verify-answer?sport=basketball`, {
           method: "POST",
           headers,
           body: JSON.stringify({
@@ -579,10 +591,10 @@ test(
       await t.test("6. Omitting sport defaults to football; invalid/array/disabled sport returns 400", async () => {
         const authHeader = { Authorization: `Bearer ${tokenA}` };
 
-        const defaultRes = await fetch(`${baseUrl}/api/auth/leaderboard`);
+        const defaultRes = await testFetch(`${baseUrl}/api/auth/leaderboard`);
         assert.equal(defaultRes.status, 200);
 
-        const defaultMe = await fetch(`${baseUrl}/api/auth/me`, { headers: authHeader });
+        const defaultMe = await testFetch(`${baseUrl}/api/auth/me`, { headers: authHeader });
         assert.equal(defaultMe.status, 200);
 
         const endpoints = [
@@ -596,12 +608,12 @@ test(
         ];
 
         for (const ep of endpoints) {
-          const badXyz = await fetch(`${baseUrl}${ep}?sport=xyz`, { headers: authHeader });
+          const badXyz = await testFetch(`${baseUrl}${ep}?sport=xyz`, { headers: authHeader });
           assert.equal(badXyz.status, 400, `${ep}?sport=xyz should return 400`);
           const xyzBody = await badXyz.json();
           assert.equal(xyzBody.error, "Unsupported sport.");
 
-          const badArr = await fetch(`${baseUrl}${ep}?sport[]=a`, { headers: authHeader });
+          const badArr = await testFetch(`${baseUrl}${ep}?sport[]=a`, { headers: authHeader });
           assert.equal(badArr.status, 400, `${ep}?sport[]=a should return 400`);
           const arrBody = await badArr.json();
           assert.equal(arrBody.error, "Unsupported sport.");
@@ -609,9 +621,40 @@ test(
 
         // Disabled sport returns 400
         process.env.ENABLED_SPORTS = "football";
-        const disabledRes = await fetch(`${baseUrl}/api/game/singleplayer/question?sport=basketball`);
+        const disabledRes = await testFetch(`${baseUrl}/api/game/singleplayer/question?sport=basketball`);
         assert.equal(disabledRes.status, 400);
         process.env.ENABLED_SPORTS = "football,basketball";
+      });
+
+      // ─── Test 7: Registering via /api/auth/register creates default football row in user_sport_stats ───
+      await t.test("7. /api/auth/register initializes a football row in user_sport_stats", async () => {
+        const regUsername = `ms_reg_${runId}`;
+        const regRes = await testFetch(`${baseUrl}/api/auth/register`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            username: regUsername,
+            password: `RegTest_${runId}!A1`,
+          }),
+        });
+        assert.equal(regRes.status, 201);
+
+        const regUser = await database.get("SELECT id FROM users WHERE username = ?", [regUsername]);
+        assert.ok(regUser && regUser.id, "Registered user should exist in users table");
+        createdUserIds.push(regUser.id);
+
+        const statsRow = await database.get(
+          "SELECT user_id, sport, mmr, league, wins, losses, singleplayer_highscore, puzzle_best_streak FROM user_sport_stats WHERE user_id = ? AND sport = 'football'",
+          [regUser.id]
+        );
+        assert.ok(statsRow, "Registered user should immediately have a football row in user_sport_stats");
+        assert.equal(statsRow.sport, "football");
+        assert.equal(statsRow.mmr, 1000);
+        assert.equal(statsRow.league, "Bronze V");
+        assert.equal(statsRow.wins, 0);
+        assert.equal(statsRow.losses, 0);
+        assert.equal(statsRow.singleplayer_highscore, 0);
+        assert.equal(statsRow.puzzle_best_streak, 0);
       });
     } finally {
       // Tear down server, fixture rows, and sport registry cleanly
@@ -624,7 +667,7 @@ test(
       await database.run("DELETE FROM daily_challenges WHERE sport = 'basketball' AND date = ?", [today]);
       if (createdPlayerIds.length > 0) {
         const ph = createdPlayerIds.map(() => "?").join(",");
-        await database.run(`DELETE FROM daily_challenges WHERE correct_player_id IN (${ph})`, createdPlayerIds);
+        await database.run(`DELETE FROM daily_challenges WHERE player_id IN (${ph})`, createdPlayerIds);
       }
       if (createdTeamIds.length > 0) {
         const ph = createdTeamIds.map(() => "?").join(",");
